@@ -7,11 +7,12 @@
 Offensive-security automation server and MCP bridge, written in Rust.
 
 [![ci](https://github.com/foolish-dev/scythe/actions/workflows/ci.yml/badge.svg)](https://github.com/foolish-dev/scythe/actions/workflows/ci.yml)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![license: MIT](https://img.shields.io/badge/license-MIT-d61f35?labelColor=141217)](LICENSE)
 
-Scythe wraps 101 external security tools (recon, web, binary, cloud, CTF, OSINT)
-as HTTP and [Model Context Protocol](https://modelcontextprotocol.io) endpoints,
-so an AI agent — or any HTTP client — can drive them over one execution engine.
+Scythe wraps 101 external security tools — recon, web, binary, cloud, CTF, OSINT
+— behind one execution engine and exposes them as both HTTP and
+[Model Context Protocol](https://modelcontextprotocol.io) endpoints. An AI
+agent, or any HTTP client, drives the whole toolbox through a single interface.
 
 It began as a lean rebrand of
 [HexStrike AI](https://github.com/0x4m4/hexstrike-ai) by Muhammad Osama (0x4m4)
@@ -27,19 +28,19 @@ orchestration subsystems. See [Credits](#credits).
 
 | Crate item | What it is |
 | --- | --- |
-| `scythe-server` | The HTTP API server. Exposes the tools as `/api/tools/<name>` endpoints over a shared execution engine (subprocess + timeout + cache + telemetry). Listens on `127.0.0.1:8888` by default. |
-| `scythe-mcp` | The MCP server. Speaks MCP over stdio and forwards each tool call to a running `scythe-server`. |
+| `scythe-server` | HTTP API server. Exposes the tools as `/api/tools/<name>` endpoints over a shared execution engine (subprocess + timeout + cache + telemetry). Binds `127.0.0.1:8888` by default. |
+| `scythe-mcp` | MCP server. Speaks MCP over stdio and forwards each tool call to a running `scythe-server`. |
 | `scythe` (lib) | `engine` (execution core), `tools` (the 101-tool registry), `intel` (AI subsystems), `mcp` (tool catalog), `server` (the axum router). |
 | `scythe-mcp.json` | Example MCP server entry for an agent/client config. |
 
 The rewrite covers the execution core, the full security-tool set, the
 management endpoints (files, processes, Python, cache, telemetry), and the
 upstream AI subsystems — the decision engine, the payload/exploit generators,
-and the visual/reporting formatters. A few upstream `/api/tools/*` entries were
-not external CLIs but internal browser / HTTP-framework engines
-(`browser-agent`, `burpsuite-alternative`, and the non-`request` actions of
-`http-framework`); those are registered but return a clear error rather than a
-fabricated command.
+the visual/reporting formatters, and the intelligent error-handling and recovery
+layer. A few upstream `/api/tools/*` entries were not external CLIs but internal
+browser / HTTP-framework engines (`browser-agent`, `burpsuite-alternative`, and
+the non-`request` actions of `http-framework`); those are registered but return
+a clear error rather than a fabricated command.
 
 ## Build
 
@@ -48,26 +49,24 @@ cargo build --release
 # binaries: target/release/scythe-server and target/release/scythe-mcp
 ```
 
-The 101 security tools Scythe drives (nmap, ffuf, nuclei, sqlmap, ghidra,
-radare2, hydra, …) must be installed separately; on Kali or BlackArch most are
-already present. Scythe builds the command line and runs whatever is on `PATH`.
+The 101 security tools themselves (nmap, ffuf, nuclei, sqlmap, ghidra, radare2,
+hydra, …) are installed separately — on Kali or BlackArch most are already
+present. Scythe builds the command line and runs whatever is on `PATH`.
 
-On an Arch-based system (Arch, CachyOS, …) you can pull them from the BlackArch
-repo with the bundled script:
+On an Arch-based system (Arch, CachyOS, …) the bundled script pulls them from the
+BlackArch repo:
 
 ```bash
 ./scripts/install-tools.sh     # enables the BlackArch repo if needed, then pacman-installs the toolset
 ```
 
-It needs sudo and checks each package against your repos first, skipping and
-reporting anything it can't find rather than aborting.
+It needs sudo, checks each package against your repos first, and skips and
+reports anything it can't find rather than aborting.
 
 ## Run
 
-Start the API server (listens on `127.0.0.1:8888`):
-
 ```bash
-scythe-server                 # --debug for verbose logs, --port N to change the port
+scythe-server                 # listens on 127.0.0.1:8888
 ```
 
 | Flag | Env | Default | Meaning |
@@ -80,17 +79,17 @@ Health check: `curl http://127.0.0.1:8888/health`.
 
 ## Security
 
-The API runs shell commands with **no authentication**, and `/api/command`
-runs an arbitrary command verbatim. Two things follow from that:
+The API runs shell commands with **no authentication**, and `/api/command` runs
+an arbitrary command verbatim. Two things follow:
 
-- **The server binds loopback (`127.0.0.1`) by default.** Binding a routable
-  address (`SCYTHE_HOST=0.0.0.0`) exposes an unauthenticated shell to the
-  network. Do it only behind your own auth/proxy/firewall, deliberately.
-- **The built-in `Host`-header guard is not a substitute for the loopback
-  bind.** It refuses any request whose `Host` is not `127.0.0.0/8`, `localhost`
-  or `::1`, which stops a browser DNS-rebinding attack — but a non-browser
-  network client can simply send `Host: 127.0.0.1`, so the guard alone does not
-  protect a routable bind.
+- **It binds loopback (`127.0.0.1`) by default.** A routable bind
+  (`SCYTHE_HOST=0.0.0.0`) exposes an unauthenticated shell to the network — do
+  it only behind your own auth/proxy/firewall, deliberately.
+- **The built-in `Host`-header guard is not a substitute for that bind.** It
+  refuses any request whose `Host` is not `127.0.0.0/8`, `localhost` or `::1`,
+  which stops browser DNS-rebinding — but a non-browser network client can
+  simply send `Host: 127.0.0.1`, so the guard alone does not protect a routable
+  bind.
 
 ## HTTP API
 
@@ -107,7 +106,7 @@ curl -s -X POST http://127.0.0.1:8888/api/tools/nmap \
 Every tool returns the same result shape: `stdout`, `stderr`, `return_code`,
 `success`, `timed_out`, `partial_results`, `execution_time`, `timestamp`.
 
-Other endpoint groups:
+Beyond `/api/tools`, the server groups the rest of its surface like this:
 
 | Group | Endpoints |
 | --- | --- |
@@ -118,21 +117,22 @@ Other endpoint groups:
 | Python | `/api/python/{install,execute}` |
 | Intelligence | `/api/intelligence/{analyze-target,technology-detection,select-tools,optimize-parameters,create-attack-chain,smart-scan}` |
 | Payloads | `/api/payloads/generate`, `/api/ai/{generate_payload,test_payload,advanced-payload-generation}` |
-| Visual | `/api/visual/{vulnerability-report,scan-summary,tool-output}` |
+| Visual | `/api/visual/{vulnerability-report,vulnerability-card,scan-summary,summary-report,tool-output}` |
+| Error handling | `/api/error-handling/{classify-error,execute-with-recovery,fallback-chains,alternative-tools,parameter-adjustments,test-recovery,statistics}` |
 
 ## MCP
 
-Point an MCP-capable client at the server via stdio:
+Point an MCP-capable client at the server over stdio:
 
 ```bash
 scythe-mcp --server http://127.0.0.1:8888   # env: SCYTHE_SERVER, --timeout SECS (default 300)
 ```
 
 Or wire it in with `scythe-mcp.json` (adjust the server address). Each security
-tool is exposed as its own MCP tool, plus `run_command` and the management tools
-(`create_file`, `list_active_processes`, `get_telemetry`, `server_health`, …)
-and the intelligence/payload/visual tools. Leave `alwaysAllow` empty unless you
-want the agent to execute tools without per-call approval.
+tool becomes its own MCP tool, alongside `run_command`, the management tools
+(`create_file`, `list_active_processes`, `get_telemetry`, `server_health`, …),
+and the intelligence / payload / visual tools. Leave `alwaysAllow` empty unless
+you want the agent to execute tools without per-call approval.
 
 ## Development
 
