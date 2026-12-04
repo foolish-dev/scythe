@@ -32,5 +32,5 @@
   <text x="336" y="268" font-family="JetBrainsMono Nerd Font, monospace" font-weight="normal"
         font-size="30" letter-spacing="1.5" fill="#9aa2ad">offensive-security automation · HTTP + MCP</text>
   <text x="336" y="312" font-family="JetBrainsMono Nerd Font, monospace" font-weight="normal"
-        font-size="24" letter-spacing="1" fill="#6b7480">~90 security tools · a Rust rewrite</text>
+        font-size="24" letter-spacing="1" fill="#6b7480">~101 security tools · a Rust rewrite</text>
 </svg>
