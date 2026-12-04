@@ -58,8 +58,11 @@ scythe-server                 # --debug for verbose logs, --port N to change the
 Environment overrides: `SCYTHE_PORT` (default `8888`) and `SCYTHE_HOST`
 (default `0.0.0.0`). Health check: `curl http://127.0.0.1:8888/health`.
 
-> The server binds `0.0.0.0` by default. Keep it on a trusted interface or
-> behind a firewall — anyone who can reach the port can run the tools.
+> **Security.** The API runs shell commands with no authentication. The server
+> binds `0.0.0.0` by default — set `SCYTHE_HOST=127.0.0.1` to keep it off the
+> network (and/or put it behind a firewall). As defence-in-depth against
+> browser DNS-rebinding, a built-in guard refuses any request whose `Host`
+> header is not a loopback name (`127.0.0.0/8`, `localhost`, `::1`).
 
 ### HTTP API
 

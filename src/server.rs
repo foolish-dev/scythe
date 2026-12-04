@@ -9,9 +9,10 @@
 use std::sync::Arc;
 
 use axum::{
-    extract::{Path, State},
-    http::StatusCode,
-    response::IntoResponse,
+    extract::{Path, Request, State},
+    http::{header::HOST, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::{delete, get, post},
     Json, Router,
 };
@@ -43,11 +44,58 @@ pub fn app(engine: Shared) -> Router {
         .route("/api/processes/dashboard", get(proc_dashboard))
         .route("/api/python/install", post(python_install))
         .route("/api/python/execute", post(python_execute))
+        .layer(middleware::from_fn(loopback_host_guard))
         .with_state(engine)
 }
 
 fn err(code: StatusCode, msg: impl Into<String>) -> (StatusCode, Json<Value>) {
     (code, Json(json!({ "error": msg.into() })))
+}
+
+/// Is `raw` (a `Host` header value, maybe with a port) a loopback name?
+/// Accepts `localhost`, `::1` (bracketed or bare) and all of 127.0.0.0/8.
+fn host_is_loopback(raw: &str) -> bool {
+    let h = raw.trim();
+    // Bracketed IPv6: `[::1]` or `[::1]:port`.
+    if let Some(rest) = h.strip_prefix('[') {
+        return match rest.split_once(']') {
+            Some((inner, _)) => inner.eq_ignore_ascii_case("::1"),
+            None => false,
+        };
+    }
+    // Strip a trailing `:port` for IPv4/hostnames (one colon); leave a bare
+    // IPv6 literal (several colons) whole.
+    let hostname = match h.matches(':').count() {
+        1 => h.split(':').next().unwrap_or(h),
+        _ => h,
+    };
+    hostname.eq_ignore_ascii_case("localhost")
+        || hostname == "::1"
+        || hostname
+            .parse::<std::net::Ipv4Addr>()
+            .map(|ip| ip.is_loopback())
+            .unwrap_or(false)
+}
+
+/// Reject any request carrying a non-loopback `Host` header.
+///
+/// The API runs shell commands with no auth, and a loopback bind alone does not
+/// stop a browser on the same box: a page that DNS-rebinds its own name to
+/// 127.0.0.1 reaches the port same-origin, carrying its own name in `Host`. A
+/// missing `Host` is not a rebind vector (the loopback bind covers it), so only
+/// a present, non-loopback `Host` is refused.
+async fn loopback_host_guard(req: Request, next: Next) -> Response {
+    if let Some(host) = req.headers().get(HOST) {
+        let ok = host.to_str().map(host_is_loopback).unwrap_or(false);
+        if !ok {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": "Scythe answers loopback hosts only" })),
+            )
+                .into_response();
+        }
+    }
+    next.run(req).await
 }
 
 async fn health(State(engine): State<Shared>) -> impl IntoResponse {
@@ -250,4 +298,72 @@ async fn python_execute(
     let command = format!("python3 - <<'SCYTHE_PY_EOF'\n{code}\nSCYTHE_PY_EOF");
     let result = execute_command(&engine, &command, false).await;
     Json(result.to_value()).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request as HttpRequest;
+    use tower::ServiceExt; // for `oneshot`
+
+    #[test]
+    fn loopback_hosts_accepted_others_refused() {
+        for ok in [
+            "127.0.0.1",
+            "127.0.0.1:8888",
+            "127.5.6.7",
+            "localhost",
+            "localhost:8888",
+            "::1",
+            "[::1]",
+            "[::1]:8888",
+        ] {
+            assert!(host_is_loopback(ok), "{ok} should be loopback");
+        }
+        for bad in [
+            "evil.com",
+            "scythe.attacker.test",
+            "10.0.0.5",
+            "192.168.1.9:8888",
+            "0.0.0.0",
+            "example.com:80",
+        ] {
+            assert!(!host_is_loopback(bad), "{bad} should NOT be loopback");
+        }
+    }
+
+    fn test_app() -> Router {
+        app(Arc::new(Engine::new()))
+    }
+
+    #[tokio::test]
+    async fn guard_refuses_non_loopback_host() {
+        let resp = test_app()
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/health")
+                    .header(HOST, "evil.com")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn guard_allows_loopback_host() {
+        let resp = test_app()
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/health")
+                    .header(HOST, "127.0.0.1:8888")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+    }
 }
