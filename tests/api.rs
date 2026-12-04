@@ -71,3 +71,19 @@ async fn tool_runs_via_shell() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["tools"].as_array().unwrap().len(), 90);
 }
+
+#[tokio::test]
+async fn telemetry_reports_metrics() {
+    let (status, body) = call("GET", "/api/telemetry", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body["commands_executed"].is_number());
+    assert!(body["system_metrics"].is_object());
+}
+
+#[tokio::test]
+async fn process_dashboard_ok() {
+    let (status, body) = call("GET", "/api/processes/dashboard", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["active_processes"], 0);
+    assert!(body["system_metrics"].is_object());
+}

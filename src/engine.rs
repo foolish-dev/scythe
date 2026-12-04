@@ -332,6 +332,22 @@ impl Default for Engine {
     }
 }
 
+/// Drain a child pipe to a String. Takes the pipe by value so it can run in its
+/// own task and outlive a timeout: the read is never cancelled, so the bytes
+/// read before the process exits or is killed are kept. (tokio's
+/// `read_to_string` is not cancellation-safe — draining it inside a cancelled
+/// `timeout` future, as this once did, discarded partial output on every kill.)
+async fn drain<R>(pipe: Option<R>) -> String
+where
+    R: tokio::io::AsyncRead + Unpin + Send + 'static,
+{
+    let mut buf = String::new();
+    if let Some(r) = pipe {
+        let _ = BufReader::new(r).read_to_string(&mut buf).await;
+    }
+    buf
+}
+
 /// Run a shell command through the engine. Mirrors upstream `execute_command`:
 /// consult the cache, run via the shell with a timeout, record telemetry, and
 /// cache successful results. `success` is true on exit 0, or on timeout when
@@ -384,43 +400,30 @@ pub async fn execute_command_timeout(
     }
     engine.active_count.fetch_add(1, Ordering::Relaxed);
 
-    let mut out = child.stdout.take().map(BufReader::new);
-    let mut err = child.stderr.take().map(BufReader::new);
-    let mut stdout_data = String::new();
-    let mut stderr_data = String::new();
-
-    let read_and_wait = async {
-        let read_out = async {
-            if let Some(r) = out.as_mut() {
-                let _ = r.read_to_string(&mut stdout_data).await;
-            }
-        };
-        let read_err = async {
-            if let Some(r) = err.as_mut() {
-                let _ = r.read_to_string(&mut stderr_data).await;
-            }
-        };
-        let status = child.wait();
-        let (status, _, _) = tokio::join!(status, read_out, read_err);
-        status
-    };
+    // Drain each pipe in its own task so a timeout cannot discard output already
+    // captured. The reads are never cancelled: on timeout we kill the child,
+    // which closes its pipes, and the readers then finish at EOF with whatever
+    // they had. Separate tasks also avoid the pipe-buffer deadlock where a full
+    // stderr stalls the process while we block reading stdout.
+    let out_task = tokio::spawn(drain(child.stdout.take()));
+    let err_task = tokio::spawn(drain(child.stderr.take()));
 
     let mut timed_out = false;
     let mut return_code: i32;
-    match tokio::time::timeout(Duration::from_secs(timeout), read_and_wait).await {
-        Ok(Ok(status)) => {
-            return_code = status.code().unwrap_or(-1);
-        }
-        Ok(Err(_)) => {
-            return_code = -1;
-        }
+    match tokio::time::timeout(Duration::from_secs(timeout), child.wait()).await {
+        Ok(Ok(status)) => return_code = status.code().unwrap_or(-1),
+        Ok(Err(_)) => return_code = -1,
         Err(_) => {
-            // Timed out: kill and keep whatever partial output we captured.
+            // Timed out: kill (closing the pipes) and keep the partial output.
             timed_out = true;
             return_code = -1;
             let _ = child.kill().await;
         }
     }
+
+    // The readers end once the process is gone (exited or killed above).
+    let stdout_data = out_task.await.unwrap_or_default();
+    let stderr_data = err_task.await.unwrap_or_default();
 
     if pid >= 0 {
         engine.processes.cleanup(pid);

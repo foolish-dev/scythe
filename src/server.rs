@@ -145,7 +145,12 @@ async fn generic_command(
 }
 
 async fn telemetry(State(engine): State<Shared>) -> impl IntoResponse {
-    Json(engine.telemetry.stats())
+    // stats() samples CPU with a 200ms blocking sleep (in system_metrics); keep
+    // it off the async worker threads.
+    let stats = tokio::task::spawn_blocking(move || engine.telemetry.stats())
+        .await
+        .unwrap_or_else(|_| json!({}));
+    Json(stats)
 }
 
 async fn cache_stats(State(engine): State<Shared>) -> impl IntoResponse {
@@ -178,11 +183,7 @@ async fn file_create(Json(body): Json<Value>) -> impl IntoResponse {
 
 async fn file_modify(Json(body): Json<Value>) -> impl IntoResponse {
     // Faithful to upstream: modify == overwrite with new content.
-    file_create(Json(
-        serde_json::to_value(body.as_object().cloned().unwrap_or_default()).unwrap(),
-    ))
-    .await
-    .into_response()
+    file_create(Json(body)).await.into_response()
 }
 
 async fn file_delete(Json(body): Json<Value>) -> impl IntoResponse {
@@ -262,10 +263,14 @@ async fn proc_resume(State(engine): State<Shared>, Path(pid): Path<i32>) -> impl
 
 async fn proc_dashboard(State(engine): State<Shared>) -> impl IntoResponse {
     let procs = engine.processes.list();
+    // system_metrics() blocks (200ms CPU sample); run it on the blocking pool.
+    let system_metrics = tokio::task::spawn_blocking(crate::engine::system_metrics)
+        .await
+        .unwrap_or_else(|_| json!({}));
     Json(json!({
         "active_processes": procs.len(),
         "processes": procs,
-        "system_metrics": crate::engine::system_metrics(),
+        "system_metrics": system_metrics,
     }))
 }
 

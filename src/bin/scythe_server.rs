@@ -13,8 +13,12 @@ struct Args {
     /// Port to listen on (env: SCYTHE_PORT).
     #[arg(long, env = "SCYTHE_PORT", default_value_t = 8888)]
     port: u16,
-    /// Address to bind (env: SCYTHE_HOST).
-    #[arg(long, env = "SCYTHE_HOST", default_value = "0.0.0.0")]
+    /// Address to bind (env: SCYTHE_HOST). Defaults to loopback: the API is
+    /// unauthenticated and /api/command runs arbitrary shell, and the in-process
+    /// Host guard only blocks DNS-rebinding — it cannot stop a network client
+    /// that simply sends `Host: 127.0.0.1`. Bind a routable address only behind
+    /// your own auth/proxy, deliberately.
+    #[arg(long, env = "SCYTHE_HOST", default_value = "127.0.0.1")]
     host: String,
     /// Verbose (debug) logging.
     #[arg(long)]
@@ -55,4 +59,21 @@ async fn main() {
         .await
         .expect("failed to bind");
     axum::serve(listener, router).await.expect("server error");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_bind_is_loopback() {
+        // The whole point of finding #1: an unconfigured scythe-server must not
+        // listen on every interface. env: args override clap defaults, so clear
+        // them before parsing the empty argv.
+        std::env::remove_var("SCYTHE_HOST");
+        std::env::remove_var("SCYTHE_PORT");
+        let args = Args::parse_from(["scythe-server"]);
+        assert_eq!(args.host, "127.0.0.1");
+        assert_eq!(args.port, 8888);
+    }
 }
