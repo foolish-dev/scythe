@@ -3,7 +3,7 @@ name = "scythe"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Offensive-security automation server and MCP client — a Rust rewrite of a lean HexStrike AI rebrand"
+description = "Scythe — offensive-security automation server and MCP client, written in Rust"
 repository = "https://github.com/foolish-dev/scythe"
 
 [lib]

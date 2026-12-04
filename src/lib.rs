@@ -1,8 +1,8 @@
-//! Scythe: an offensive-security automation engine.
+//! Scythe: an offensive-security automation engine, written in Rust.
 //!
-//! A Rust rewrite of a lean HexStrike AI rebrand. The crate exposes the
-//! command-execution [`engine`], the [`tools`] registry of 101 security-tool
-//! command-builders, and the HTTP [`server`].
+//! The crate exposes the command-execution [`engine`], the [`tools`] registry
+//! of 101 security-tool command-builders, the [`mcp`] tool catalog, the
+//! [`intel`] AI subsystems, and the HTTP [`server`].
 
 pub mod engine;
 pub mod intel;

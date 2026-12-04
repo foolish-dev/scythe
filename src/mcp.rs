@@ -4,8 +4,8 @@
 //! exposes file, process, python, cache and telemetry endpoints. This module
 //! describes each as an MCP tool — name, description, HTTP route and typed
 //! parameters — so the bridge advertises the full surface with real JSON Schemas
-//! instead of a permissive catch-all. Tool names mirror the upstream
-//! `hexstrike_mcp.py` so an agent sees the same surface.
+//! instead of a permissive catch-all. Tool names mirror the upstream MCP
+//! client so an agent sees the same surface.
 
 use serde_json::{json, Map, Value};
 
@@ -75,7 +75,7 @@ pub fn json_schema(params: &[Param]) -> Value {
     })
 }
 
-/// The file / process / python / cache / telemetry tools (HexStrike "group 2").
+/// The file / process / python / cache / telemetry tools (the upstream "group 2").
 /// Every route already exists in [`crate::server`].
 pub fn catalog() -> &'static [ToolDef] {
     use Method::*;

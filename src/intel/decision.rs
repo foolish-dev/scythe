@@ -1,5 +1,5 @@
 //! Intelligent Decision Engine — a faithful port of the `IntelligentDecisionEngine`
-//! from `hexstrike_server.py` and its six `/api/intelligence/*` Flask handlers.
+//! from the upstream Python server and its six `/api/intelligence/*` handlers.
 //!
 //! The heuristics, data tables (tool-effectiveness ratings, attack patterns,
 //! time estimates), tool names and JSON response shapes mirror the Python
@@ -1002,7 +1002,7 @@ fn optimize_ghidra(profile: &TargetProfile, ctx: &Ctx) -> Map<String, Value> {
         .replace('.', "_");
     p.insert(
         "project_name".into(),
-        json!(format!("hexstrike_{binary_name}")),
+        json!(format!("scythe_{binary_name}")),
     );
     p
 }
