@@ -146,6 +146,17 @@ mod tests {
     }
 
     #[test]
+    fn sqlmap_data_is_single_quoted() {
+        // --data must be single-quoted so a value with spaces stays one shell
+        // word and no literal quote chars leak into it.
+        let cmd = registry()["sqlmap"](&params(json!({
+            "url": "http://t/", "data": "id=1 AND 1=1"
+        })))
+        .unwrap();
+        assert_eq!(cmd, "sqlmap -u http://t/ --batch --data='id=1 AND 1=1'");
+    }
+
+    #[test]
     fn hydra_requires_credentials() {
         let p = params(json!({"target": "h", "service": "ssh"}));
         assert!(registry()["hydra"](&p).is_err());

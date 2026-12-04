@@ -56,13 +56,15 @@ scythe-server                 # --debug for verbose logs, --port N to change the
 ```
 
 Environment overrides: `SCYTHE_PORT` (default `8888`) and `SCYTHE_HOST`
-(default `0.0.0.0`). Health check: `curl http://127.0.0.1:8888/health`.
+(default `127.0.0.1`). Health check: `curl http://127.0.0.1:8888/health`.
 
 > **Security.** The API runs shell commands with no authentication. The server
-> binds `0.0.0.0` by default — set `SCYTHE_HOST=127.0.0.1` to keep it off the
-> network (and/or put it behind a firewall). As defence-in-depth against
-> browser DNS-rebinding, a built-in guard refuses any request whose `Host`
-> header is not a loopback name (`127.0.0.0/8`, `localhost`, `::1`).
+> binds loopback (`127.0.0.1`) by default; binding a routable address
+> (`SCYTHE_HOST=0.0.0.0`) exposes an unauthenticated shell to the network, so
+> do it only behind your own auth/firewall. The built-in `Host`-header guard
+> (it refuses any request whose `Host` is not `127.0.0.0/8`, `localhost` or
+> `::1`) only blocks browser DNS-rebinding — a network client can forge the
+> header, so it is not a substitute for the loopback bind.
 
 ### HTTP API
 

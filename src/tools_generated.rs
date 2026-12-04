@@ -138,7 +138,7 @@ fn t_sqlmap(p: &Params) -> Result<String, String> {
     if !p.truthy("url") { return Err("url parameter is required".into()); }
     command = format!("sqlmap -u {} --batch", url);
     if p.truthy("data") {
-        command.push_str(&format!(" --data=\\\"{}\\\"", data));
+        command.push_str(&format!(" --data='{}'", data));
     }
     if p.truthy("additional_args") {
         command.push_str(&format!(" {}", additional_args));
