@@ -32,7 +32,7 @@ async fn health_ok() {
     let (status, body) = call("GET", "/health", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "healthy");
-    assert_eq!(body["tools"], 90);
+    assert_eq!(body["tools"], 101);
 }
 
 #[tokio::test]
@@ -69,7 +69,7 @@ async fn tool_runs_via_shell() {
     // covered. Here assert the tool list endpoint.
     let (status, body) = call("GET", "/api/tools", None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["tools"].as_array().unwrap().len(), 90);
+    assert_eq!(body["tools"].as_array().unwrap().len(), 101);
 }
 
 #[tokio::test]

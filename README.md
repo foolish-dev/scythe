@@ -5,7 +5,7 @@
 # Scythe
 
 Scythe is an offensive-security automation server and MCP client, written in
-Rust. It exposes ~90 external security tools (recon, web, binary, cloud, CTF,
+Rust. It exposes ~101 external security tools (recon, web, binary, cloud, CTF,
 OSINT) as HTTP and [Model Context Protocol](https://modelcontextprotocol.io)
 endpoints, so an AI agent can drive them.
 
@@ -43,7 +43,7 @@ cargo build --release
 # binaries: target/release/scythe-server and target/release/scythe-mcp
 ```
 
-The ~90 security tools Scythe drives (nmap, ffuf, nuclei, sqlmap, ghidra,
+The ~101 security tools Scythe drives (nmap, ffuf, nuclei, sqlmap, ghidra,
 radare2, hydra, …) must be installed separately; on Kali or BlackArch most are
 already present. Scythe builds the command line and runs whatever is on `PATH`.
 

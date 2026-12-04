@@ -69,6 +69,7 @@ pub type Builder = fn(&Params) -> Result<String, String>;
 
 include!("tools_generated.rs");
 include!("tools_manual.rs");
+include!("tools_extra.rs");
 
 /// Tool name → builder, built once. Generated tools are registered by
 /// `register_generated` (in `tools_generated.rs`); hand-ported irregular tools
@@ -79,6 +80,7 @@ pub fn registry() -> &'static HashMap<&'static str, Builder> {
         let mut m: HashMap<&'static str, Builder> = HashMap::new();
         register_generated(&mut m);
         register_manual(&mut m);
+        register_extra(&mut m);
         m
     })
 }
@@ -101,10 +103,33 @@ mod tests {
 
     #[test]
     fn registry_has_all_tools() {
-        // 47 transpiled + 43 hand-ported.
-        assert_eq!(registry().len(), 90, "unexpected tool count");
+        // 47 transpiled + 43 hand-ported + 11 first-party extras.
+        assert_eq!(registry().len(), 101, "unexpected tool count");
         assert!(registry().contains_key("nmap"));
         assert!(registry().contains_key("metasploit"));
+        assert!(registry().contains_key("whatweb"));
+        assert!(registry().contains_key("naabu"));
+    }
+
+    #[test]
+    fn extra_tools_build_and_validate() {
+        // whatweb: aggression flag + url.
+        assert_eq!(
+            registry()["whatweb"](&params(json!({"url": "http://x/"}))).unwrap(),
+            "whatweb -a 1 http://x/"
+        );
+        // medusa needs a module and both credential halves.
+        assert!(registry()["medusa"](&params(json!({"target": "h", "module": "ssh"}))).is_err());
+        let ok = registry()["medusa"](&params(json!({
+            "target": "h", "module": "ssh", "username": "root", "password": "pw"
+        })))
+        .unwrap();
+        assert_eq!(ok, "medusa -h h -M ssh -u root -p pw");
+        // hashid single-quotes the hash so a `$`-laden value stays one word.
+        assert_eq!(
+            registry()["hashid"](&params(json!({"hash": "$1$abc"}))).unwrap(),
+            "hashid '$1$abc'"
+        );
     }
 
     #[test]
