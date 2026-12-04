@@ -6,5 +6,6 @@
 
 pub mod engine;
 pub mod mcp;
+pub mod registry_schema;
 pub mod server;
 pub mod tools;

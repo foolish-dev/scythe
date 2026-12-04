@@ -132,10 +132,16 @@ impl ServerHandler for ScytheMcp {
             })),
         )];
         for name in scythe::tools::tool_names() {
+            let params = scythe::registry_schema::registry_params(name);
+            let sch = if params.is_empty() {
+                object_schema()
+            } else {
+                schema(mcp::json_schema(params))
+            };
             tools.push(Tool::new(
                 name.to_string(),
                 format!("Run the {name} security tool (POST /api/tools/{name})."),
-                object_schema(),
+                sch,
             ));
         }
         for def in mcp::catalog() {

@@ -133,6 +133,35 @@ mod tests {
     }
 
     #[test]
+    fn every_registry_tool_has_mcp_schema() {
+        use crate::registry_schema::REGISTRY_PARAMS;
+        assert_eq!(
+            REGISTRY_PARAMS.len(),
+            registry().len(),
+            "registry_schema.rs is out of sync with the registry — regenerate scripts/gen_registry_schema.py"
+        );
+        let names: std::collections::HashSet<&str> =
+            REGISTRY_PARAMS.iter().map(|(n, _)| *n).collect();
+        for t in registry().keys() {
+            assert!(names.contains(t), "no MCP schema for tool {t}");
+        }
+        // Spot-check extracted required-ness.
+        let nmap = REGISTRY_PARAMS
+            .iter()
+            .find(|(n, _)| *n == "nmap")
+            .unwrap()
+            .1;
+        assert!(nmap.iter().any(|p| p.name == "target" && p.required));
+        let hydra = REGISTRY_PARAMS
+            .iter()
+            .find(|(n, _)| *n == "hydra")
+            .unwrap()
+            .1;
+        assert!(hydra.iter().any(|p| p.name == "service" && p.required));
+        assert!(hydra.iter().any(|p| p.name == "username" && !p.required));
+    }
+
+    #[test]
     fn params_get_truthy_flag() {
         let p = params(json!({"a": "x", "empty": "", "n": 3, "b": true}));
         assert_eq!(p.get("a", "def"), "x");
