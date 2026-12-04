@@ -109,8 +109,10 @@ scythe-mcp --server http://127.0.0.1:8888   # env: SCYTHE_SERVER
 ```
 
 Or wire it in with `scythe-mcp.json` (adjust the server address). Each security
-tool is exposed as its own MCP tool, plus `run_command`; leave `alwaysAllow`
-empty unless you want the agent to execute tools without per-call approval.
+tool is exposed as its own MCP tool, plus `run_command` and the file / process /
+python / cache / telemetry management tools (`create_file`,
+`list_active_processes`, `get_telemetry`, …). Leave `alwaysAllow` empty unless
+you want the agent to execute tools without per-call approval.
 
 ## Credits
 
