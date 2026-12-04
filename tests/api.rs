@@ -87,3 +87,52 @@ async fn process_dashboard_ok() {
     assert_eq!(body["active_processes"], 0);
     assert!(body["system_metrics"].is_object());
 }
+
+#[tokio::test]
+async fn file_create_and_delete_roundtrip() {
+    let path = std::env::temp_dir().join(format!("scythe_api_test_{}.txt", std::process::id()));
+    let p = path.to_string_lossy().to_string();
+    let (status, body) = call(
+        "POST",
+        "/api/files/create",
+        Some(json!({ "filename": p, "content": "hello" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["success"], true);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "hello");
+
+    let (status, body) = call(
+        "DELETE",
+        "/api/files/delete",
+        Some(json!({ "filename": p })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["success"], true);
+    assert!(!path.exists());
+}
+
+#[tokio::test]
+async fn file_create_requires_filename() {
+    let (status, _) = call("POST", "/api/files/create", Some(json!({ "content": "x" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn file_list_ok() {
+    let (status, body) = call("GET", "/api/files/list", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body["files"].is_array());
+    assert!(body["directory"].is_string());
+}
+
+#[tokio::test]
+async fn process_list_empty_and_status_404() {
+    let (status, body) = call("GET", "/api/processes/list", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["processes"].as_array().unwrap().len(), 0);
+
+    let (status, _) = call("GET", "/api/processes/status/99999999", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
