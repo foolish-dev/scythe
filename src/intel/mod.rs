@@ -5,12 +5,14 @@ use crate::server::Shared;
 
 pub mod decision;
 pub mod payloads;
+pub mod visual;
 
 /// Merged router of all intel subsystems.
 pub fn router() -> Router<Shared> {
     Router::new()
         .merge(decision::router())
         .merge(payloads::router())
+        .merge(visual::router())
 }
 
 /// All group-3 MCP tool definitions.
@@ -18,5 +20,6 @@ pub fn mcp_tools() -> Vec<&'static crate::mcp::ToolDef> {
     decision::MCP_TOOLS
         .iter()
         .chain(payloads::MCP_TOOLS.iter())
+        .chain(visual::MCP_TOOLS.iter())
         .collect()
 }
