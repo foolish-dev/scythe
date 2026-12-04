@@ -1,16 +1,22 @@
-//! AI / intelligence subsystems ported from HexStrike AI.
+//! AI / intelligence subsystems (ported from the upstream project; see Credits).
 use axum::Router;
 
 use crate::server::Shared;
 
 pub mod decision;
+pub mod payloads;
 
 /// Merged router of all intel subsystems.
 pub fn router() -> Router<Shared> {
-    Router::new().merge(decision::router())
+    Router::new()
+        .merge(decision::router())
+        .merge(payloads::router())
 }
 
 /// All group-3 MCP tool definitions.
 pub fn mcp_tools() -> Vec<&'static crate::mcp::ToolDef> {
-    decision::MCP_TOOLS.iter().collect()
+    decision::MCP_TOOLS
+        .iter()
+        .chain(payloads::MCP_TOOLS.iter())
+        .collect()
 }
