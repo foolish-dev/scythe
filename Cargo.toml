@@ -1,0 +1,40 @@
+[package]
+name = "scythe"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Offensive-security automation server and MCP client — a Rust rewrite of a lean HexStrike AI rebrand"
+repository = "https://github.com/foolish-dev/scythe"
+
+[lib]
+name = "scythe"
+path = "src/lib.rs"
+
+[[bin]]
+name = "scythe-server"
+path = "src/bin/scythe_server.rs"
+
+[[bin]]
+name = "scythe-mcp"
+path = "src/bin/scythe_mcp.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+sysinfo = "0.40"
+nix = { version = "0.32", features = ["signal", "process"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+clap = { version = "4", features = ["derive", "env"] }
+rmcp = { version = "3", features = ["server", "transport-io"] }
+reqwest = { version = "0.12", features = ["json"] }
+
+[profile.release]
+opt-level = 3
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

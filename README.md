@@ -1,86 +1,104 @@
 # Scythe
 
-Scythe is an offensive-security automation server and MCP client that exposes
-150+ external security tools (recon, web, binary, cloud, CTF, OSINT) as HTTP and
-[Model Context Protocol](https://modelcontextprotocol.io) endpoints, so an AI
-agent can drive them.
+Scythe is an offensive-security automation server and MCP client, written in
+Rust. It exposes ~90 external security tools (recon, web, binary, cloud, CTF,
+OSINT) as HTTP and [Model Context Protocol](https://modelcontextprotocol.io)
+endpoints, so an AI agent can drive them.
 
-It is a **lean rebrand of [HexStrike AI](https://github.com/0x4m4/hexstrike-ai)**
-by Muhammad Osama (0x4m4): the marketing assets and branding are stripped and
-everything is renamed to Scythe. The tool behaviour is unchanged. See
+It began as a lean rebrand of
+[HexStrike AI](https://github.com/0x4m4/hexstrike-ai) by Muhammad Osama (0x4m4)
+and is now a ground-up Rust rewrite of that project's core: the
+command-execution engine, every tool endpoint, and the MCP bridge. See
 [Credits](#credits).
 
 > **Authorized use only.** Scythe runs real exploitation, scanning and
 > credential-attack tooling. Use it only against systems you own or are
 > explicitly authorized to test.
 
-## Layout
+## What's here
 
-| File | What it is |
+| Crate item | What it is |
 | --- | --- |
-| `scythe_server.py` | The HTTP API server. Wraps the external tools as `/api/...` endpoints and hosts the decision engine. |
-| `scythe_mcp.py` | The MCP client. Connects an AI agent to the server and surfaces each tool as an MCP tool. |
+| `scythe-server` | The HTTP API server. Wraps the external tools as `/api/tools/<name>` endpoints over a shared execution engine (subprocess + timeout + cache + telemetry). |
+| `scythe-mcp` | The MCP server. Speaks MCP over stdio and forwards each tool call to a running `scythe-server`. |
+| `scythe` (lib) | `engine` (execution core), `tools` (the tool registry), `server` (the axum router). |
 | `scythe-mcp.json` | Example MCP server entry for an agent/client config. |
-| `requirements.txt` | Python dependencies, plus a reference list of the external security tools Scythe integrates. |
 
-## Install
+This rewrite covers the execution core and the full tool set. The upstream
+project's heuristic orchestrators (the "AI" payload/exploit generators, CTF
+auto-solver, bug-bounty and vuln-intelligence workflows) are intentionally left
+out. A few upstream `/api/tools/*` entries were not external CLIs but internal
+browser / HTTP-framework engines (`browser-agent`, `burpsuite-alternative`, and
+the non-`request` actions of `http-framework`); those are registered but return
+a clear error rather than a fabricated command.
+
+## Build
 
 ```bash
-python3 -m venv scythe_env
-source scythe_env/bin/activate
-python3 -m pip install -r requirements.txt
+cargo build --release
+# binaries: target/release/scythe-server and target/release/scythe-mcp
 ```
 
-The Python packages are only the framework. The 150+ security tools Scythe
-drives (nmap, ffuf, nuclei, sqlmap, ghidra, radare2, …) must be installed
-separately; `requirements.txt` lists them by category. On Kali or BlackArch most
-are already present.
+The ~90 security tools Scythe drives (nmap, ffuf, nuclei, sqlmap, ghidra,
+radare2, hydra, …) must be installed separately; on Kali or BlackArch most are
+already present. Scythe builds the command line and runs whatever is on `PATH`.
 
 ## Run
 
 Start the API server (listens on port `8888`):
 
 ```bash
-python3 scythe_server.py           # add --debug for verbose logging, --port N to change the port
+scythe-server                 # --debug for verbose logs, --port N to change the port
 ```
 
-Environment overrides: `SCYTHE_PORT` (default `8888`) and `SCYTHE_HOST`.
-Health check: `curl http://127.0.0.1:8888/health`.
+Environment overrides: `SCYTHE_PORT` (default `8888`) and `SCYTHE_HOST`
+(default `0.0.0.0`). Health check: `curl http://127.0.0.1:8888/health`.
 
-> The server binds `0.0.0.0`. Keep it on a trusted interface or behind a
-> firewall — anyone who can reach the port can run the tools.
+> The server binds `0.0.0.0` by default. Keep it on a trusted interface or
+> behind a firewall — anyone who can reach the port can run the tools.
 
-Point an agent at it with the MCP client:
+### HTTP API
 
 ```bash
-python3 scythe_mcp.py --server http://127.0.0.1:8888
+# List the registered tools
+curl -s http://127.0.0.1:8888/api/tools
+
+# Run a tool: POST its parameters as JSON
+curl -s -X POST http://127.0.0.1:8888/api/tools/nmap \
+  -H 'content-type: application/json' \
+  -d '{"target":"127.0.0.1","ports":"22,80","additional_args":"-T4 -Pn"}'
+
+# Run an arbitrary command
+curl -s -X POST http://127.0.0.1:8888/api/command \
+  -H 'content-type: application/json' -d '{"command":"id"}'
 ```
 
-Or wire it into an MCP-capable client with `scythe-mcp.json` (set the real path
-and server address):
+Every tool returns the same result shape: `stdout`, `stderr`, `return_code`,
+`success`, `timed_out`, `partial_results`, `execution_time`, `timestamp`.
 
-```json
-{
-  "mcpServers": {
-    "scythe": {
-      "command": "python3",
-      "args": ["/path/to/scythe_mcp.py", "--server", "http://127.0.0.1:8888"],
-      "timeout": 300,
-      "alwaysAllow": []
-    }
-  }
-}
+Other endpoints: `/api/telemetry`, `/api/cache/stats`, `/api/cache/clear`,
+`/api/files/{create,modify,delete,list}`,
+`/api/processes/{list,status,terminate,pause,resume,dashboard}`,
+`/api/python/{install,execute}`.
+
+### MCP
+
+Point an MCP-capable client at the server via stdio:
+
+```bash
+scythe-mcp --server http://127.0.0.1:8888   # env: SCYTHE_SERVER
 ```
 
-Leave `alwaysAllow` empty unless you want the agent to execute tools without
-per-call approval.
+Or wire it in with `scythe-mcp.json` (adjust the server address). Each security
+tool is exposed as its own MCP tool, plus `run_command`; leave `alwaysAllow`
+empty unless you want the agent to execute tools without per-call approval.
 
 ## Credits
 
 Scythe is derived from [HexStrike AI](https://github.com/0x4m4/hexstrike-ai)
-© 2026 Muhammad Osama (0x4m4), used under the MIT License. All of the tool
-integrations and the automation framework are upstream's work; Scythe only
-strips the branding and renames the project.
+© 2026 Muhammad Osama (0x4m4), used under the MIT License. The tool catalogue
+and the server's design are upstream's work; this repository is an independent
+Rust rewrite.
 
 ## License
 

@@ -1,15 +1,11 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-scythe_env/
+# Rust
+/target/
+**/*.rs.bk
+Cargo.lock.orig
 
 # Runtime artifacts
 *.log
 scythe.log
-/tmp/scythe_screenshot_*.png
 
 # Editor / OS
 .DS_Store
