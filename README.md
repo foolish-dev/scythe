@@ -4,16 +4,20 @@
 
 # Scythe
 
-Scythe is an offensive-security automation server and MCP client, written in
-Rust. It exposes ~101 external security tools (recon, web, binary, cloud, CTF,
-OSINT) as HTTP and [Model Context Protocol](https://modelcontextprotocol.io)
-endpoints, so an AI agent can drive them.
+Offensive-security automation server and MCP bridge, written in Rust.
+
+[![ci](https://github.com/foolish-dev/scythe/actions/workflows/ci.yml/badge.svg)](https://github.com/foolish-dev/scythe/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Scythe wraps 101 external security tools (recon, web, binary, cloud, CTF, OSINT)
+as HTTP and [Model Context Protocol](https://modelcontextprotocol.io) endpoints,
+so an AI agent — or any HTTP client — can drive them over one execution engine.
 
 It began as a lean rebrand of
 [HexStrike AI](https://github.com/0x4m4/hexstrike-ai) by Muhammad Osama (0x4m4)
 and is now a ground-up Rust rewrite of that project's core: the
-command-execution engine, every tool endpoint, and the MCP bridge. See
-[Credits](#credits).
+command-execution engine, every tool endpoint, the MCP bridge, and the AI
+orchestration subsystems. See [Credits](#credits).
 
 > **Authorized use only.** Scythe runs real exploitation, scanning and
 > credential-attack tooling. Use it only against systems you own or are
@@ -23,18 +27,19 @@ command-execution engine, every tool endpoint, and the MCP bridge. See
 
 | Crate item | What it is |
 | --- | --- |
-| `scythe-server` | The HTTP API server. Wraps the external tools as `/api/tools/<name>` endpoints over a shared execution engine (subprocess + timeout + cache + telemetry). |
+| `scythe-server` | The HTTP API server. Exposes the tools as `/api/tools/<name>` endpoints over a shared execution engine (subprocess + timeout + cache + telemetry). Listens on `127.0.0.1:8888` by default. |
 | `scythe-mcp` | The MCP server. Speaks MCP over stdio and forwards each tool call to a running `scythe-server`. |
-| `scythe` (lib) | `engine` (execution core), `tools` (the tool registry), `server` (the axum router). |
+| `scythe` (lib) | `engine` (execution core), `tools` (the 101-tool registry), `intel` (AI subsystems), `mcp` (tool catalog), `server` (the axum router). |
 | `scythe-mcp.json` | Example MCP server entry for an agent/client config. |
 
-This rewrite covers the execution core and the full tool set. The upstream
-project's heuristic orchestrators (the "AI" payload/exploit generators, CTF
-auto-solver, bug-bounty and vuln-intelligence workflows) are intentionally left
-out. A few upstream `/api/tools/*` entries were not external CLIs but internal
-browser / HTTP-framework engines (`browser-agent`, `burpsuite-alternative`, and
-the non-`request` actions of `http-framework`); those are registered but return
-a clear error rather than a fabricated command.
+The rewrite covers the execution core, the full security-tool set, the
+management endpoints (files, processes, Python, cache, telemetry), and the
+upstream AI subsystems — the decision engine, the payload/exploit generators,
+and the visual/reporting formatters. A few upstream `/api/tools/*` entries were
+not external CLIs but internal browser / HTTP-framework engines
+(`browser-agent`, `burpsuite-alternative`, and the non-`request` actions of
+`http-framework`); those are registered but return a clear error rather than a
+fabricated command.
 
 ## Build
 
@@ -43,7 +48,7 @@ cargo build --release
 # binaries: target/release/scythe-server and target/release/scythe-mcp
 ```
 
-The ~101 security tools Scythe drives (nmap, ffuf, nuclei, sqlmap, ghidra,
+The 101 security tools Scythe drives (nmap, ffuf, nuclei, sqlmap, ghidra,
 radare2, hydra, …) must be installed separately; on Kali or BlackArch most are
 already present. Scythe builds the command line and runs whatever is on `PATH`.
 
@@ -59,24 +64,35 @@ reporting anything it can't find rather than aborting.
 
 ## Run
 
-Start the API server (listens on port `8888`):
+Start the API server (listens on `127.0.0.1:8888`):
 
 ```bash
 scythe-server                 # --debug for verbose logs, --port N to change the port
 ```
 
-Environment overrides: `SCYTHE_PORT` (default `8888`) and `SCYTHE_HOST`
-(default `127.0.0.1`). Health check: `curl http://127.0.0.1:8888/health`.
+| Flag | Env | Default | Meaning |
+| --- | --- | --- | --- |
+| `--port` | `SCYTHE_PORT` | `8888` | Port to listen on. |
+| `--host` | `SCYTHE_HOST` | `127.0.0.1` | Address to bind. |
+| `--debug` | — | off | Verbose (debug) logging. |
 
-> **Security.** The API runs shell commands with no authentication. The server
-> binds loopback (`127.0.0.1`) by default; binding a routable address
-> (`SCYTHE_HOST=0.0.0.0`) exposes an unauthenticated shell to the network, so
-> do it only behind your own auth/firewall. The built-in `Host`-header guard
-> (it refuses any request whose `Host` is not `127.0.0.0/8`, `localhost` or
-> `::1`) only blocks browser DNS-rebinding — a network client can forge the
-> header, so it is not a substitute for the loopback bind.
+Health check: `curl http://127.0.0.1:8888/health`.
 
-### HTTP API
+## Security
+
+The API runs shell commands with **no authentication**, and `/api/command`
+runs an arbitrary command verbatim. Two things follow from that:
+
+- **The server binds loopback (`127.0.0.1`) by default.** Binding a routable
+  address (`SCYTHE_HOST=0.0.0.0`) exposes an unauthenticated shell to the
+  network. Do it only behind your own auth/proxy/firewall, deliberately.
+- **The built-in `Host`-header guard is not a substitute for the loopback
+  bind.** It refuses any request whose `Host` is not `127.0.0.0/8`, `localhost`
+  or `::1`, which stops a browser DNS-rebinding attack — but a non-browser
+  network client can simply send `Host: 127.0.0.1`, so the guard alone does not
+  protect a routable bind.
+
+## HTTP API
 
 ```bash
 # List the registered tools
@@ -86,33 +102,47 @@ curl -s http://127.0.0.1:8888/api/tools
 curl -s -X POST http://127.0.0.1:8888/api/tools/nmap \
   -H 'content-type: application/json' \
   -d '{"target":"127.0.0.1","ports":"22,80","additional_args":"-T4 -Pn"}'
-
-# Run an arbitrary command
-curl -s -X POST http://127.0.0.1:8888/api/command \
-  -H 'content-type: application/json' -d '{"command":"id"}'
 ```
 
 Every tool returns the same result shape: `stdout`, `stderr`, `return_code`,
 `success`, `timed_out`, `partial_results`, `execution_time`, `timestamp`.
 
-Other endpoints: `/api/telemetry`, `/api/cache/stats`, `/api/cache/clear`,
-`/api/files/{create,modify,delete,list}`,
-`/api/processes/{list,status,terminate,pause,resume,dashboard}`,
-`/api/python/{install,execute}`.
+Other endpoint groups:
 
-### MCP
+| Group | Endpoints |
+| --- | --- |
+| Command | `/api/command` |
+| Telemetry / cache | `/api/telemetry`, `/api/cache/stats`, `/api/cache/clear` |
+| Files | `/api/files/{create,modify,delete,list}` |
+| Processes | `/api/processes/{list,status,terminate,pause,resume,dashboard}` |
+| Python | `/api/python/{install,execute}` |
+| Intelligence | `/api/intelligence/{analyze-target,technology-detection,select-tools,optimize-parameters,create-attack-chain,smart-scan}` |
+| Payloads | `/api/payloads/generate`, `/api/ai/{generate_payload,test_payload,advanced-payload-generation}` |
+| Visual | `/api/visual/{vulnerability-report,scan-summary,tool-output}` |
+
+## MCP
 
 Point an MCP-capable client at the server via stdio:
 
 ```bash
-scythe-mcp --server http://127.0.0.1:8888   # env: SCYTHE_SERVER
+scythe-mcp --server http://127.0.0.1:8888   # env: SCYTHE_SERVER, --timeout SECS (default 300)
 ```
 
 Or wire it in with `scythe-mcp.json` (adjust the server address). Each security
-tool is exposed as its own MCP tool, plus `run_command` and the file / process /
-python / cache / telemetry management tools (`create_file`,
-`list_active_processes`, `get_telemetry`, …). Leave `alwaysAllow` empty unless
-you want the agent to execute tools without per-call approval.
+tool is exposed as its own MCP tool, plus `run_command` and the management tools
+(`create_file`, `list_active_processes`, `get_telemetry`, `server_health`, …)
+and the intelligence/payload/visual tools. Leave `alwaysAllow` empty unless you
+want the agent to execute tools without per-call approval.
+
+## Development
+
+CI (`.github/workflows/ci.yml`) runs on stable Rust:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+```
 
 ## Credits
 
