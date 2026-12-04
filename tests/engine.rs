@@ -24,6 +24,27 @@ async fn timeout_keeps_partial_output() {
 }
 
 #[tokio::test]
+async fn timeout_bounds_a_backgrounded_child() {
+    // Regression: a shell that exits while a backgrounded descendant inherits
+    // and holds the stdout pipe must not keep the call alive past the timeout.
+    use std::time::Instant;
+    let e = Engine::new();
+    let t = Instant::now();
+    let r = execute_command_timeout(&e, "echo hi; sleep 30 &", false, 1).await;
+    let elapsed = t.elapsed().as_secs_f64();
+    assert!(
+        elapsed < 10.0,
+        "call ran {elapsed:.1}s; the 1s timeout did not bound the backgrounded child"
+    );
+    assert!(r.timed_out);
+    assert!(
+        r.stdout.contains("hi"),
+        "partial output before the bound: {:?}",
+        r.stdout
+    );
+}
+
+#[tokio::test]
 async fn timeout_with_no_output_is_failure() {
     let e = Engine::new();
     let r = execute_command_timeout(&e, "sleep 5", false, 1).await;

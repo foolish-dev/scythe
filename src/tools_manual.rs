@@ -1024,7 +1024,7 @@ fn t_zap(p: &Params) -> Result<String, String> {
     let api_key = p.get("api_key", "");
     let daemon = p.flag("daemon", false);
     let port = p.get("port", "8090");
-    let host = p.get("host", "0.0.0.0");
+    let host = p.get("host", "127.0.0.1");
     let format_type = p.get("format", "xml");
     let output_file = p.get("output_file", "");
     if target.is_empty() && scan_type != "daemon" {
