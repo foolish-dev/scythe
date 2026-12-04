@@ -151,6 +151,13 @@ impl ServerHandler for ScytheMcp {
                 schema(mcp::json_schema(def.params)),
             ));
         }
+        for def in scythe::intel::mcp_tools() {
+            tools.push(Tool::new(
+                def.name.to_string(),
+                def.desc.to_string(),
+                schema(mcp::json_schema(def.params)),
+            ));
+        }
         Ok(ListToolsResult::with_all_items(tools))
     }
 
@@ -184,6 +191,12 @@ impl ServerHandler for ScytheMcp {
                 def.path.to_string()
             };
             self.forward(def.method, &path, args).await
+        } else if let Some(def) = scythe::intel::mcp_tools()
+            .into_iter()
+            .find(|d| d.name == name)
+        {
+            // Intel (group-3) tool: all Method::Post with a static path, no {pid}.
+            self.forward(def.method, def.path, args).await
         } else {
             CallToolResult::error(vec![ContentBlock::text(format!("Unknown tool: {name}"))])
         };

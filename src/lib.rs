@@ -5,6 +5,7 @@
 //! command-builders, and the HTTP [`server`].
 
 pub mod engine;
+pub mod intel;
 pub mod mcp;
 pub mod registry_schema;
 pub mod server;

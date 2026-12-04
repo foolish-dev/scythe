@@ -44,6 +44,7 @@ pub fn app(engine: Shared) -> Router {
         .route("/api/processes/dashboard", get(proc_dashboard))
         .route("/api/python/install", post(python_install))
         .route("/api/python/execute", post(python_execute))
+        .merge(crate::intel::router())
         .layer(middleware::from_fn(loopback_host_guard))
         .with_state(engine)
 }
