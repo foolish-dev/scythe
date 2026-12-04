@@ -47,6 +47,16 @@ The ~101 security tools Scythe drives (nmap, ffuf, nuclei, sqlmap, ghidra,
 radare2, hydra, …) must be installed separately; on Kali or BlackArch most are
 already present. Scythe builds the command line and runs whatever is on `PATH`.
 
+On an Arch-based system (Arch, CachyOS, …) you can pull them from the BlackArch
+repo with the bundled script:
+
+```bash
+./scripts/install-tools.sh     # enables the BlackArch repo if needed, then pacman-installs the toolset
+```
+
+It needs sudo and checks each package against your repos first, skipping and
+reporting anything it can't find rather than aborting.
+
 ## Run
 
 Start the API server (listens on port `8888`):
