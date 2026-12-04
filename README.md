@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/banner.png" alt="Scythe — offensive-security automation, HTTP + MCP" width="820">
+</p>
+
 # Scythe
 
 Scythe is an offensive-security automation server and MCP client, written in
