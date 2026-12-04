@@ -4,6 +4,7 @@ use axum::Router;
 use crate::server::Shared;
 
 pub mod decision;
+pub mod errors;
 pub mod payloads;
 pub mod visual;
 
@@ -13,6 +14,7 @@ pub fn router() -> Router<Shared> {
         .merge(decision::router())
         .merge(payloads::router())
         .merge(visual::router())
+        .merge(errors::router())
 }
 
 /// All group-3 MCP tool definitions.
@@ -21,5 +23,6 @@ pub fn mcp_tools() -> Vec<&'static crate::mcp::ToolDef> {
         .iter()
         .chain(payloads::MCP_TOOLS.iter())
         .chain(visual::MCP_TOOLS.iter())
+        .chain(errors::MCP_TOOLS.iter())
         .collect()
 }
