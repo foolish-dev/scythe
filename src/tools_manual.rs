@@ -114,6 +114,7 @@ fn t_api_fuzzer(p: &Params) -> Result<String, String> {
         return Err("Base URL parameter is required".into());
     }
     let base = base_url.trim_end_matches('/').to_string();
+    let wordlist = p.get("wordlist", "/usr/share/wordlists/api/api-endpoints.txt");
     let endpoints: Vec<String> = p
         .0
         .get("endpoints")
@@ -127,7 +128,13 @@ fn t_api_fuzzer(p: &Params) -> Result<String, String> {
         .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
         .unwrap_or_else(|| vec!["GET".into(), "POST".into(), "PUT".into(), "DELETE".into()]);
     if endpoints.is_empty() {
-        return Err("endpoints parameter (a list) is required".into());
+        // No explicit endpoints: fuzz candidate paths from the wordlist.
+        let method_list = methods.join(" ");
+        return Ok(format!(
+            "while IFS= read -r ep; do for m in {method_list}; do \
+curl -s -o /dev/null -w \"$m {base}/$ep %{{http_code}} %{{size_download}}\\n\" \
+-X \"$m\" \"{base}/$ep\"; done; done < {wordlist}"
+        ));
     }
     // One shell command that curls each endpoint/method, as the upstream loop did.
     let mut parts = Vec::new();
@@ -146,20 +153,25 @@ fn t_api_fuzzer(p: &Params) -> Result<String, String> {
 fn t_arjun(p: &Params) -> Result<String, String> {
     let url = p.get("url", "");
     let method = p.get("method", "GET");
-    let wordlist = p.get("wordlist", "");
-    let threads = p.get("threads", "25");
+    let data = p.get("data", "");
+    let headers = p.get("headers", "");
+    let timeout = p.get("timeout", "");
+    let output_file = p.get("output_file", "");
     if url.is_empty() {
         return Err("URL parameter is required".into());
     }
-    let mut command = format!("arjun -u {url} -m {method} -t {threads}");
-    if !wordlist.is_empty() {
-        command.push_str(&format!(" -w {wordlist}"));
+    let mut command = format!("arjun -u {url} -m {method}");
+    if !data.is_empty() {
+        command.push_str(&format!(" -d '{data}'"));
     }
-    if int_param(p, "delay", 0) > 0 {
-        command.push_str(&format!(" -d {}", p.get("delay", "0")));
+    if !headers.is_empty() {
+        command.push_str(&format!(" --headers '{headers}'"));
     }
-    if p.flag("stable", false) {
-        command.push_str(" --stable");
+    if !timeout.is_empty() {
+        command.push_str(&format!(" --timeout {timeout}"));
+    }
+    if !output_file.is_empty() {
+        command.push_str(&format!(" -oJ {output_file}"));
     }
     push_additional(&mut command, p);
     Ok(command)
@@ -187,11 +199,40 @@ fn t_arp_scan(p: &Params) -> Result<String, String> {
     Ok(command)
 }
 
-fn t_browser_agent(_p: &Params) -> Result<String, String> {
+fn t_browser_agent(p: &Params) -> Result<String, String> {
+    // The Selenium browser engine is out of scope for this rewrite. The
+    // parameters are still accepted (and advertised over MCP for parity with
+    // upstream's browser_agent_inspect) but the tool returns a clear error
+    // rather than a fabricated command.
+    let url = p.get("url", "");
+    let _ = (
+        p.flag("headless", true),
+        int_param(p, "wait_time", 5),
+        p.get("action", "navigate"),
+        int_param(p, "proxy_port", 0),
+        p.flag("active_tests", false),
+    );
+    if url.is_empty() {
+        return Err("url parameter is required".into());
+    }
     Err("browser-agent uses the internal Selenium browser engine, which is out of scope for this rewrite".into())
 }
 
-fn t_burpsuite_alternative(_p: &Params) -> Result<String, String> {
+fn t_burpsuite_alternative(p: &Params) -> Result<String, String> {
+    // The internal scan engine is out of scope for this rewrite. The parameters
+    // are still accepted (and advertised over MCP for parity with upstream's
+    // burpsuite_alternative_scan) but the tool returns a clear error rather than
+    // a fabricated command.
+    let target = p.get("target", "");
+    let _ = (
+        p.get("scan_type", "comprehensive"),
+        p.flag("headless", true),
+        int_param(p, "max_depth", 3),
+        int_param(p, "max_pages", 50),
+    );
+    if target.is_empty() {
+        return Err("target parameter is required".into());
+    }
     Err("burpsuite-alternative uses the internal browser/HTTP-framework engine, which is out of scope for this rewrite".into())
 }
 
@@ -430,6 +471,7 @@ fn t_ghidra(p: &Params) -> Result<String, String> {
     let binary = p.get("binary", "");
     let project_name = p.get("project_name", "scythe_analysis");
     let script_file = p.get("script_file", "");
+    let analysis_timeout = int_param(p, "analysis_timeout", 300);
     let output_format = p.get("output_format", "xml");
     if binary.is_empty() {
         return Err("Binary parameter is required".into());
@@ -439,6 +481,9 @@ fn t_ghidra(p: &Params) -> Result<String, String> {
     let mut command = format!(
         "analyzeHeadless {project_dir} {project_name} -import {binary} -deleteProject"
     );
+    if analysis_timeout > 0 {
+        command.push_str(&format!(" -analysisTimeoutPerFile {analysis_timeout}"));
+    }
     if !script_file.is_empty() {
         command.push_str(&format!(" -postScript {script_file}"));
     }
@@ -466,11 +511,20 @@ fn t_gobuster(p: &Params) -> Result<String, String> {
 
 fn t_graphql_scanner(p: &Params) -> Result<String, String> {
     let endpoint = p.get("endpoint", "");
+    let introspection = p.flag("introspection", true);
+    // query_depth and test_mutations are accepted for parity with the upstream
+    // MCP tool; the curl-based probe does not vary by them.
+    let _query_depth = int_param(p, "query_depth", 10);
+    let _test_mutations = p.flag("test_mutations", true);
     if endpoint.is_empty() {
         return Err("GraphQL endpoint parameter is required".into());
     }
-    // The introspection query the upstream scanner sends.
-    let query = "{ __schema { types { name fields { name type { name } } } } }";
+    let query = if introspection {
+        // The introspection query the upstream scanner sends.
+        "{ __schema { types { name fields { name type { name } } } } }"
+    } else {
+        "{ __typename }"
+    };
     Ok(format!(
         "curl -s -X POST -H 'Content-Type: application/json' -d '{{\"query\":\"{query}\"}}' '{endpoint}'"
     ))
@@ -539,7 +593,7 @@ fn t_http_framework(p: &Params) -> Result<String, String> {
     let url = p.get("url", "");
     let method = p.get("method", "GET");
     if url.is_empty() {
-        return Err("URL parameter is required for request action".into());
+        return Err("url parameter is required".into());
     }
     let mut command = format!("curl -s -X {method}");
     if let Some(headers) = p.0.get("headers").and_then(|v| v.as_object()) {
@@ -547,6 +601,15 @@ fn t_http_framework(p: &Params) -> Result<String, String> {
             if let Some(val) = v.as_str() {
                 command.push_str(&format!(" -H '{k}: {val}'"));
             }
+        }
+    }
+    if let Some(cookies) = p.0.get("cookies").and_then(|v| v.as_object()) {
+        let jar: Vec<String> = cookies
+            .iter()
+            .filter_map(|(k, v)| v.as_str().map(|val| format!("{k}={val}")))
+            .collect();
+        if !jar.is_empty() {
+            command.push_str(&format!(" -b '{}'", jar.join("; ")));
         }
     }
     if let Some(data) = p.0.get("data") {
@@ -801,6 +864,7 @@ fn t_pwntools(p: &Params) -> Result<String, String> {
     let target_binary = p.get("target_binary", "");
     let target_host = p.get("target_host", "");
     let target_port = int_param(p, "target_port", 0);
+    let exploit_type = p.get("exploit_type", "local");
     if script_content.is_empty() && target_binary.is_empty() {
         return Err("Script content or target binary is required".into());
     }
@@ -808,8 +872,8 @@ fn t_pwntools(p: &Params) -> Result<String, String> {
     if !script_content.is_empty() {
         write_temp(script_file, &script_content)?;
     } else {
-        let mut template = String::from(
-            "#!/usr/bin/env python3\nfrom pwn import *\ncontext.arch = 'amd64'\ncontext.os = 'linux'\ncontext.log_level = 'info'\n",
+        let mut template = format!(
+            "#!/usr/bin/env python3\nfrom pwn import *\n# exploit_type: {exploit_type}\ncontext.arch = 'amd64'\ncontext.os = 'linux'\ncontext.log_level = 'info'\n",
         );
         if !target_binary.is_empty() {
             template.push_str(&format!("p = process('{target_binary}')\n"));
@@ -1025,10 +1089,10 @@ fn t_zap(p: &Params) -> Result<String, String> {
     let daemon = p.flag("daemon", false);
     let port = p.get("port", "8090");
     let host = p.get("host", "127.0.0.1");
-    let format_type = p.get("format", "xml");
+    let format_type = p.get("format_type", "xml");
     let output_file = p.get("output_file", "");
     if target.is_empty() && scan_type != "daemon" {
-        return Err("Target parameter is required for scans".into());
+        return Err("a target must be given for a scan (omit only in daemon mode)".into());
     }
     let mut command = if daemon {
         let mut c = format!("zaproxy -daemon -host {host} -port {port}");

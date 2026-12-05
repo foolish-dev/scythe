@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use axum::{
-    extract::{Path, Request, State},
+    extract::{Path, Query, Request, State},
     http::{header::HOST, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -183,8 +183,44 @@ async fn file_create(Json(body): Json<Value>) -> impl IntoResponse {
 }
 
 async fn file_modify(Json(body): Json<Value>) -> impl IntoResponse {
-    // Faithful to upstream: modify == overwrite with new content.
-    file_create(Json(body)).await.into_response()
+    let p = Params::from_value(body);
+    let filename = p.get("filename", "");
+    let content = p.get("content", "");
+    if filename.is_empty() {
+        return err(StatusCode::BAD_REQUEST, "filename parameter is required").into_response();
+    }
+    if !p.flag("append", false) {
+        // Default: modify == overwrite with new content (faithful to upstream).
+        return match tokio::fs::write(&filename, content.as_bytes()).await {
+            Ok(_) => Json(json!({ "success": true, "path": filename })).into_response(),
+            Err(e) => err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Server error: {e}"),
+            )
+            .into_response(),
+        };
+    }
+    use tokio::io::AsyncWriteExt;
+    let open = tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&filename)
+        .await;
+    match open {
+        Ok(mut f) => match f.write_all(content.as_bytes()).await {
+            Ok(_) => Json(json!({ "success": true, "path": filename })).into_response(),
+            Err(e) => err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Server error: {e}"),
+            )
+            .into_response(),
+        },
+        Err(e) => err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Server error: {e}"),
+        )
+        .into_response(),
+    }
 }
 
 async fn file_delete(Json(body): Json<Value>) -> impl IntoResponse {
@@ -203,8 +239,13 @@ async fn file_delete(Json(body): Json<Value>) -> impl IntoResponse {
     }
 }
 
-async fn file_list() -> impl IntoResponse {
-    let dir = std::env::current_dir().unwrap_or_default();
+async fn file_list(
+    Query(q): Query<std::collections::HashMap<String, String>>,
+) -> impl IntoResponse {
+    let dir = match q.get("directory") {
+        Some(d) if !d.is_empty() => std::path::PathBuf::from(d),
+        _ => std::env::current_dir().unwrap_or_default(),
+    };
     let mut entries = Vec::new();
     if let Ok(mut rd) = tokio::fs::read_dir(&dir).await {
         while let Ok(Some(e)) = rd.next_entry().await {
@@ -296,12 +337,25 @@ async fn python_execute(
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
     let p = Params::from_value(body);
-    let code = p.get("code", "");
+    let code = p.get("script", "");
     if code.is_empty() {
-        return err(StatusCode::BAD_REQUEST, "code parameter is required").into_response();
+        return err(StatusCode::BAD_REQUEST, "script parameter is required").into_response();
     }
-    // Pass the script via stdin to avoid shell-quoting the whole program.
-    let command = format!("python3 - <<'SCYTHE_PY_EOF'\n{code}\nSCYTHE_PY_EOF");
+    let filename = p.get("filename", "");
+    let command = if filename.is_empty() {
+        // Pass the script via stdin to avoid shell-quoting the whole program.
+        format!("python3 - <<'SCYTHE_PY_EOF'\n{code}\nSCYTHE_PY_EOF")
+    } else {
+        // Write the script to the requested path, then run it.
+        if let Err(e) = tokio::fs::write(&filename, code.as_bytes()).await {
+            return err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Server error: {e}"),
+            )
+            .into_response();
+        }
+        format!("python3 {filename}")
+    };
     let result = execute_command(&engine, &command, false).await;
     Json(result.to_value()).into_response()
 }

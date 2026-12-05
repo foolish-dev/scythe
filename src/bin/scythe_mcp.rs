@@ -319,7 +319,26 @@ impl ScytheMcp {
     async fn forward(&self, method: Method, path: &str, body: Value) -> CallToolResult {
         let url = format!("{}{}", self.server.trim_end_matches('/'), path);
         let req = match method {
-            Method::Get => self.http.get(&url),
+            Method::Get => {
+                // Forward scalar params as a query string (GET has no body).
+                let pairs: Vec<(String, String)> = body
+                    .as_object()
+                    .map(|o| {
+                        o.iter()
+                            .filter_map(|(k, v)| match v {
+                                Value::Null => None,
+                                Value::String(s) => Some((k.clone(), s.clone())),
+                                other => Some((k.clone(), other.to_string())),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut rb = self.http.get(&url);
+                if !pairs.is_empty() {
+                    rb = rb.query(&pairs);
+                }
+                rb
+            }
             Method::Post => self.http.post(&url).json(&body),
             Method::Delete => self.http.delete(&url).json(&body),
         };

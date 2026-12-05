@@ -425,6 +425,12 @@ static SCAN_SUMMARY_PARAMS: &[Param] = &[
         required: false,
         desc: "Total execution time in seconds.",
     },
+    Param {
+        name: "findings",
+        ty: Ty::Str,
+        required: false,
+        desc: "Free-form findings text to include in the summary.",
+    },
 ];
 
 static TOOL_OUTPUT_PARAMS: &[Param] = &[

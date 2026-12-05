@@ -104,9 +104,15 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "The base url parameter.",
             },
             Param {
+                name: "wordlist",
+                ty: Ty::Str,
+                required: false,
+                desc: "Path to a wordlist.",
+            },
+            Param {
                 name: "endpoints",
                 ty: Ty::Str,
-                required: true,
+                required: false,
                 desc: "The endpoints parameter.",
             },
             Param {
@@ -119,12 +125,20 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
     ),
     (
         "api_schema_analyzer",
-        &[Param {
-            name: "schema_url",
-            ty: Ty::Str,
-            required: true,
-            desc: "The schema url parameter.",
-        }],
+        &[
+            Param {
+                name: "schema_url",
+                ty: Ty::Str,
+                required: true,
+                desc: "The schema url parameter.",
+            },
+            Param {
+                name: "schema_type",
+                ty: Ty::Str,
+                required: false,
+                desc: "The schema type parameter.",
+            },
+        ],
     ),
     (
         "arjun",
@@ -142,28 +156,28 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "HTTP method.",
             },
             Param {
-                name: "wordlist",
+                name: "data",
                 ty: Ty::Str,
                 required: false,
-                desc: "Path to a wordlist.",
+                desc: "Request body / POST data.",
             },
             Param {
-                name: "threads",
+                name: "headers",
                 ty: Ty::Str,
                 required: false,
-                desc: "Number of threads.",
+                desc: "Extra HTTP headers.",
             },
             Param {
-                name: "delay",
-                ty: Ty::Int,
+                name: "timeout",
+                ty: Ty::Str,
                 required: false,
-                desc: "The delay parameter.",
+                desc: "Timeout in seconds.",
             },
             Param {
-                name: "stable",
-                ty: Ty::Bool,
+                name: "output_file",
+                ty: Ty::Str,
                 required: false,
-                desc: "The stable parameter.",
+                desc: "Path to write output to.",
             },
             Param {
                 name: "additional_args",
@@ -220,14 +234,92 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             Param {
                 name: "target",
                 ty: Ty::Str,
-                required: true,
+                required: false,
                 desc: "Target host, IP or URL.",
+            },
+            Param {
+                name: "target_file",
+                ty: Ty::Str,
+                required: false,
+                desc: "The target file parameter.",
+            },
+            Param {
+                name: "ports",
+                ty: Ty::Str,
+                required: false,
+                desc: "Ports or port ranges (comma-separated).",
             },
             Param {
                 name: "output_dir",
                 ty: Ty::Str,
                 required: false,
                 desc: "The output dir parameter.",
+            },
+            Param {
+                name: "max_scans",
+                ty: Ty::Str,
+                required: false,
+                desc: "The max scans parameter.",
+            },
+            Param {
+                name: "max_port_scans",
+                ty: Ty::Str,
+                required: false,
+                desc: "The max port scans parameter.",
+            },
+            Param {
+                name: "heartbeat",
+                ty: Ty::Str,
+                required: false,
+                desc: "The heartbeat parameter.",
+            },
+            Param {
+                name: "timeout",
+                ty: Ty::Str,
+                required: false,
+                desc: "Timeout in seconds.",
+            },
+            Param {
+                name: "target_timeout",
+                ty: Ty::Str,
+                required: false,
+                desc: "The target timeout parameter.",
+            },
+            Param {
+                name: "config_file",
+                ty: Ty::Str,
+                required: false,
+                desc: "The config file parameter.",
+            },
+            Param {
+                name: "global_file",
+                ty: Ty::Str,
+                required: false,
+                desc: "The global file parameter.",
+            },
+            Param {
+                name: "plugins_dir",
+                ty: Ty::Str,
+                required: false,
+                desc: "The plugins dir parameter.",
+            },
+            Param {
+                name: "add_plugins_dir",
+                ty: Ty::Str,
+                required: false,
+                desc: "The add plugins dir parameter.",
+            },
+            Param {
+                name: "tags",
+                ty: Ty::Str,
+                required: false,
+                desc: "The tags parameter.",
+            },
+            Param {
+                name: "exclude_tags",
+                ty: Ty::Str,
+                required: false,
+                desc: "The exclude tags parameter.",
             },
             Param {
                 name: "port_scans",
@@ -242,16 +334,130 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "The service scans parameter.",
             },
             Param {
-                name: "heartbeat",
+                name: "reports",
                 ty: Ty::Str,
                 required: false,
-                desc: "The heartbeat parameter.",
+                desc: "The reports parameter.",
             },
             Param {
-                name: "timeout",
+                name: "single_target",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The single target parameter.",
+            },
+            Param {
+                name: "only_scans_dir",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The only scans dir parameter.",
+            },
+            Param {
+                name: "no_port_dirs",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The no port dirs parameter.",
+            },
+            Param {
+                name: "nmap",
                 ty: Ty::Str,
                 required: false,
-                desc: "Timeout in seconds.",
+                desc: "The nmap parameter.",
+            },
+            Param {
+                name: "nmap_append",
+                ty: Ty::Str,
+                required: false,
+                desc: "The nmap append parameter.",
+            },
+            Param {
+                name: "proxychains",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The proxychains parameter.",
+            },
+            Param {
+                name: "disable_sanity_checks",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The disable sanity checks parameter.",
+            },
+            Param {
+                name: "disable_keyboard_control",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The disable keyboard control parameter.",
+            },
+            Param {
+                name: "force_services",
+                ty: Ty::Str,
+                required: false,
+                desc: "The force services parameter.",
+            },
+            Param {
+                name: "accessible",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The accessible parameter.",
+            },
+            Param {
+                name: "verbose",
+                ty: Ty::Int,
+                required: false,
+                desc: "The verbose parameter.",
+            },
+            Param {
+                name: "curl_path",
+                ty: Ty::Str,
+                required: false,
+                desc: "The curl path parameter.",
+            },
+            Param {
+                name: "dirbuster_tool",
+                ty: Ty::Str,
+                required: false,
+                desc: "The dirbuster tool parameter.",
+            },
+            Param {
+                name: "dirbuster_wordlist",
+                ty: Ty::Str,
+                required: false,
+                desc: "The dirbuster wordlist parameter.",
+            },
+            Param {
+                name: "dirbuster_threads",
+                ty: Ty::Str,
+                required: false,
+                desc: "The dirbuster threads parameter.",
+            },
+            Param {
+                name: "dirbuster_ext",
+                ty: Ty::Str,
+                required: false,
+                desc: "The dirbuster ext parameter.",
+            },
+            Param {
+                name: "onesixtyone_community_strings",
+                ty: Ty::Str,
+                required: false,
+                desc: "The onesixtyone community strings parameter.",
+            },
+            Param {
+                name: "global_username_wordlist",
+                ty: Ty::Str,
+                required: false,
+                desc: "The global username wordlist parameter.",
+            },
+            Param {
+                name: "global_password_wordlist",
+                ty: Ty::Str,
+                required: false,
+                desc: "The global password wordlist parameter.",
+            },
+            Param {
+                name: "global_domain",
+                ty: Ty::Str,
+                required: false,
+                desc: "The global domain parameter.",
             },
             Param {
                 name: "additional_args",
@@ -284,8 +490,82 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
         ],
     ),
-    ("browser-agent", &[]),
-    ("burpsuite-alternative", &[]),
+    (
+        "browser-agent",
+        &[
+            Param {
+                name: "url",
+                ty: Ty::Str,
+                required: true,
+                desc: "Target URL.",
+            },
+            Param {
+                name: "headless",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The headless parameter.",
+            },
+            Param {
+                name: "wait_time",
+                ty: Ty::Int,
+                required: false,
+                desc: "The wait time parameter.",
+            },
+            Param {
+                name: "action",
+                ty: Ty::Str,
+                required: false,
+                desc: "Action to perform.",
+            },
+            Param {
+                name: "proxy_port",
+                ty: Ty::Int,
+                required: false,
+                desc: "The proxy port parameter.",
+            },
+            Param {
+                name: "active_tests",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The active tests parameter.",
+            },
+        ],
+    ),
+    (
+        "burpsuite-alternative",
+        &[
+            Param {
+                name: "target",
+                ty: Ty::Str,
+                required: true,
+                desc: "Target host, IP or URL.",
+            },
+            Param {
+                name: "scan_type",
+                ty: Ty::Str,
+                required: false,
+                desc: "Scan type / mode flag.",
+            },
+            Param {
+                name: "headless",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The headless parameter.",
+            },
+            Param {
+                name: "max_depth",
+                ty: Ty::Int,
+                required: false,
+                desc: "The max depth parameter.",
+            },
+            Param {
+                name: "max_pages",
+                ty: Ty::Int,
+                required: false,
+                desc: "The max pages parameter.",
+            },
+        ],
+    ),
     (
         "cewl",
         &[
@@ -1050,6 +1330,12 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "The script file parameter.",
             },
             Param {
+                name: "analysis_timeout",
+                ty: Ty::Int,
+                required: false,
+                desc: "The analysis timeout parameter.",
+            },
+            Param {
                 name: "output_format",
                 ty: Ty::Str,
                 required: false,
@@ -1094,12 +1380,32 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
     ),
     (
         "graphql_scanner",
-        &[Param {
-            name: "endpoint",
-            ty: Ty::Str,
-            required: true,
-            desc: "The endpoint parameter.",
-        }],
+        &[
+            Param {
+                name: "endpoint",
+                ty: Ty::Str,
+                required: true,
+                desc: "The endpoint parameter.",
+            },
+            Param {
+                name: "introspection",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The introspection parameter.",
+            },
+            Param {
+                name: "query_depth",
+                ty: Ty::Int,
+                required: false,
+                desc: "The query depth parameter.",
+            },
+            Param {
+                name: "test_mutations",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The test mutations parameter.",
+            },
+        ],
     ),
     (
         "hakrawler",
@@ -1253,7 +1559,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             Param {
                 name: "action",
                 ty: Ty::Str,
-                required: true,
+                required: false,
                 desc: "Action to perform.",
             },
             Param {
@@ -1275,6 +1581,12 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "Extra HTTP headers.",
             },
             Param {
+                name: "cookies",
+                ty: Ty::Str,
+                required: false,
+                desc: "The cookies parameter.",
+            },
+            Param {
                 name: "data",
                 ty: Ty::Str,
                 required: false,
@@ -1286,28 +1598,28 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
         "httpx",
         &[
             Param {
-                name: "target",
+                name: "targets",
                 ty: Ty::Str,
-                required: true,
-                desc: "Target host, IP or URL.",
+                required: false,
+                desc: "The targets parameter.",
             },
             Param {
-                name: "probe",
-                ty: Ty::Bool,
+                name: "target_file",
+                ty: Ty::Str,
                 required: false,
-                desc: "The probe parameter.",
+                desc: "The target file parameter.",
             },
             Param {
-                name: "tech_detect",
-                ty: Ty::Bool,
+                name: "ports",
+                ty: Ty::Str,
                 required: false,
-                desc: "The tech detect parameter.",
+                desc: "Ports or port ranges (comma-separated).",
             },
             Param {
-                name: "status_code",
-                ty: Ty::Bool,
+                name: "methods",
+                ty: Ty::Str,
                 required: false,
-                desc: "The status code parameter.",
+                desc: "The methods parameter.",
             },
             Param {
                 name: "content_length",
@@ -1316,28 +1628,22 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "The content length parameter.",
             },
             Param {
-                name: "title",
-                ty: Ty::Bool,
-                required: false,
-                desc: "The title parameter.",
-            },
-            Param {
-                name: "web_server",
-                ty: Ty::Bool,
-                required: false,
-                desc: "The web server parameter.",
-            },
-            Param {
-                name: "threads",
+                name: "output_file",
                 ty: Ty::Str,
                 required: false,
-                desc: "Number of threads.",
+                desc: "Path to write output to.",
             },
             Param {
                 name: "additional_args",
                 ty: Ty::Str,
                 required: false,
                 desc: "Extra command-line arguments passed through verbatim.",
+            },
+            Param {
+                name: "status_code",
+                ty: Ty::Str,
+                required: false,
+                desc: "The status code parameter.",
             },
         ],
     ),
@@ -1445,10 +1751,10 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "Path to a wordlist.",
             },
             Param {
-                name: "format",
+                name: "format_type",
                 ty: Ty::Str,
                 required: false,
-                desc: "The format parameter.",
+                desc: "The format type parameter.",
             },
             Param {
                 name: "additional_args",
@@ -1754,10 +2060,10 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "The payload parameter.",
             },
             Param {
-                name: "format",
+                name: "format_type",
                 ty: Ty::Str,
                 required: false,
-                desc: "The format parameter.",
+                desc: "The format type parameter.",
             },
             Param {
                 name: "output_file",
@@ -1877,10 +2183,10 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "Password for authentication.",
             },
             Param {
-                name: "hash",
+                name: "hash_value",
                 ty: Ty::Str,
                 required: false,
-                desc: "Hash value.",
+                desc: "The hash value parameter.",
             },
             Param {
                 name: "module",
@@ -2146,7 +2452,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "level",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "The level parameter.",
             },
@@ -2157,10 +2463,10 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "The exclude parameter.",
             },
             Param {
-                name: "output",
+                name: "output_file",
                 ty: Ty::Str,
                 required: false,
-                desc: "The output parameter.",
+                desc: "Path to write output to.",
             },
             Param {
                 name: "additional_args",
@@ -2278,6 +2584,12 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 ty: Ty::Int,
                 required: false,
                 desc: "The target port parameter.",
+            },
+            Param {
+                name: "exploit_type",
+                ty: Ty::Str,
+                required: false,
+                desc: "The exploit type parameter.",
             },
             Param {
                 name: "additional_args",
@@ -3187,7 +3499,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             Param {
                 name: "target",
                 ty: Ty::Str,
-                required: true,
+                required: false,
                 desc: "Target host, IP or URL.",
             },
             Param {
@@ -3221,10 +3533,10 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "Target host.",
             },
             Param {
-                name: "format",
+                name: "format_type",
                 ty: Ty::Str,
                 required: false,
-                desc: "The format parameter.",
+                desc: "The format type parameter.",
             },
             Param {
                 name: "output_file",

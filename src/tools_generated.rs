@@ -150,12 +150,12 @@ fn t_sqlmap(p: &Params) -> Result<String, String> {
 fn t_john(p: &Params) -> Result<String, String> {
     let hash_file = p.get("hash_file", "");
     let wordlist = p.get("wordlist", "/usr/share/wordlists/rockyou.txt");
-    let format_type = p.get("format", "");
+    let format_type = p.get("format_type", "");
     let additional_args = p.get("additional_args", "");
     let mut command = String::new();
     if !p.truthy("hash_file") { return Err("hash_file parameter is required".into()); }
     command = String::from("john");
-    if p.truthy("format") {
+    if p.truthy("format_type") {
         command.push_str(&format!(" --format={}", format_type));
     }
     if p.truthy("wordlist") {
@@ -223,7 +223,7 @@ fn t_netexec(p: &Params) -> Result<String, String> {
     let protocol = p.get("protocol", "smb");
     let username = p.get("username", "");
     let password = p.get("password", "");
-    let hash_value = p.get("hash", "");
+    let hash_value = p.get("hash_value", "");
     let module = p.get("module", "");
     let additional_args = p.get("additional_args", "");
     let mut command = String::new();
@@ -235,7 +235,7 @@ fn t_netexec(p: &Params) -> Result<String, String> {
     if p.truthy("password") {
         command.push_str(&format!(" -p {}", password));
     }
-    if p.truthy("hash") {
+    if p.truthy("hash_value") {
         command.push_str(&format!(" -H {}", hash_value));
     }
     if p.truthy("module") {
@@ -370,20 +370,154 @@ fn t_masscan(p: &Params) -> Result<String, String> {
 #[allow(unused_variables, unused_mut, unused_assignments, clippy::all)]
 fn t_autorecon(p: &Params) -> Result<String, String> {
     let target = p.get("target", "");
+    let target_file = p.get("target_file", "");
+    let ports = p.get("ports", "");
     let output_dir = p.get("output_dir", "/tmp/autorecon");
-    let port_scans = p.get("port_scans", "top-100-ports");
-    let service_scans = p.get("service_scans", "default");
+    let max_scans = p.get("max_scans", "");
+    let max_port_scans = p.get("max_port_scans", "");
     let heartbeat = p.get("heartbeat", "60");
     let timeout = p.get("timeout", "300");
+    let target_timeout = p.get("target_timeout", "");
+    let config_file = p.get("config_file", "");
+    let global_file = p.get("global_file", "");
+    let plugins_dir = p.get("plugins_dir", "");
+    let add_plugins_dir = p.get("add_plugins_dir", "");
+    let tags = p.get("tags", "");
+    let exclude_tags = p.get("exclude_tags", "");
+    let port_scans = p.get("port_scans", "default");
+    let service_scans = p.get("service_scans", "default");
+    let reports = p.get("reports", "");
+    let single_target = p.flag("single_target", false);
+    let only_scans_dir = p.flag("only_scans_dir", false);
+    let no_port_dirs = p.flag("no_port_dirs", false);
+    let nmap = p.get("nmap", "");
+    let nmap_append = p.get("nmap_append", "");
+    let proxychains = p.flag("proxychains", false);
+    let disable_sanity_checks = p.flag("disable_sanity_checks", false);
+    let disable_keyboard_control = p.flag("disable_keyboard_control", false);
+    let force_services = p.get("force_services", "");
+    let accessible = p.flag("accessible", false);
+    let verbose = int_param(p, "verbose", 0);
+    let curl_path = p.get("curl_path", "");
+    let dirbuster_tool = p.get("dirbuster_tool", "");
+    let dirbuster_wordlist = p.get("dirbuster_wordlist", "");
+    let dirbuster_threads = p.get("dirbuster_threads", "");
+    let dirbuster_ext = p.get("dirbuster_ext", "");
+    let onesixtyone_community_strings = p.get("onesixtyone_community_strings", "");
+    let global_username_wordlist = p.get("global_username_wordlist", "");
+    let global_password_wordlist = p.get("global_password_wordlist", "");
+    let global_domain = p.get("global_domain", "");
     let additional_args = p.get("additional_args", "");
-    let mut command = String::new();
-    if !p.truthy("target") { return Err("target parameter is required".into()); }
-    command = format!("autorecon {} -o {} --heartbeat {} --timeout {}", target, output_dir, heartbeat, timeout);
+    if target.is_empty() && target_file.is_empty() {
+        return Err("target or target_file parameter is required".into());
+    }
+    let mut command = String::from("autorecon");
+    if !target_file.is_empty() {
+        command.push_str(&format!(" -t {}", target_file));
+    }
+    command.push_str(&format!(" -o {} --heartbeat {} --timeout {}", output_dir, heartbeat, timeout));
+    if !ports.is_empty() {
+        command.push_str(&format!(" -p {}", ports));
+    }
+    if !max_scans.is_empty() {
+        command.push_str(&format!(" --max-scans {}", max_scans));
+    }
+    if !max_port_scans.is_empty() {
+        command.push_str(&format!(" --max-port-scans {}", max_port_scans));
+    }
+    if !target_timeout.is_empty() {
+        command.push_str(&format!(" --target-timeout {}", target_timeout));
+    }
+    if !config_file.is_empty() {
+        command.push_str(&format!(" -c {}", config_file));
+    }
+    if !global_file.is_empty() {
+        command.push_str(&format!(" -g {}", global_file));
+    }
+    if !plugins_dir.is_empty() {
+        command.push_str(&format!(" --plugins-dir {}", plugins_dir));
+    }
+    if !add_plugins_dir.is_empty() {
+        command.push_str(&format!(" --add-plugins-dir {}", add_plugins_dir));
+    }
+    if !tags.is_empty() {
+        command.push_str(&format!(" --tags {}", tags));
+    }
+    if !exclude_tags.is_empty() {
+        command.push_str(&format!(" --exclude-tags {}", exclude_tags));
+    }
     if port_scans != "default" {
         command.push_str(&format!(" --port-scans {}", port_scans));
     }
     if service_scans != "default" {
         command.push_str(&format!(" --service-scans {}", service_scans));
+    }
+    if !reports.is_empty() {
+        command.push_str(&format!(" --reports {}", reports));
+    }
+    if single_target {
+        command.push_str(" --single-target");
+    }
+    if only_scans_dir {
+        command.push_str(" --only-scans-dir");
+    }
+    if no_port_dirs {
+        command.push_str(" --no-port-dirs");
+    }
+    if !nmap.is_empty() {
+        command.push_str(&format!(" --nmap {}", nmap));
+    }
+    if !nmap_append.is_empty() {
+        command.push_str(&format!(" --nmap-append {}", nmap_append));
+    }
+    if proxychains {
+        command.push_str(" --proxychains");
+    }
+    if disable_sanity_checks {
+        command.push_str(" --disable-sanity-checks");
+    }
+    if disable_keyboard_control {
+        command.push_str(" --disable-keyboard-control");
+    }
+    if !force_services.is_empty() {
+        command.push_str(&format!(" --force-services {}", force_services));
+    }
+    if accessible {
+        command.push_str(" --accessible");
+    }
+    if verbose > 0 {
+        command.push(' ');
+        command.push_str(&format!("-{}", "v".repeat(verbose.clamp(1, 3) as usize)));
+    }
+    if !curl_path.is_empty() {
+        command.push_str(&format!(" --curl.path {}", curl_path));
+    }
+    if !dirbuster_tool.is_empty() {
+        command.push_str(&format!(" --dirbuster.tool {}", dirbuster_tool));
+    }
+    if !dirbuster_wordlist.is_empty() {
+        command.push_str(&format!(" --dirbuster.wordlist {}", dirbuster_wordlist));
+    }
+    if !dirbuster_threads.is_empty() {
+        command.push_str(&format!(" --dirbuster.threads {}", dirbuster_threads));
+    }
+    if !dirbuster_ext.is_empty() {
+        command.push_str(&format!(" --dirbuster.ext {}", dirbuster_ext));
+    }
+    if !onesixtyone_community_strings.is_empty() {
+        command.push_str(&format!(" --onesixtyone.community-strings {}", onesixtyone_community_strings));
+    }
+    if !global_username_wordlist.is_empty() {
+        command.push_str(&format!(" --global.username-wordlist {}", global_username_wordlist));
+    }
+    if !global_password_wordlist.is_empty() {
+        command.push_str(&format!(" --global.password-wordlist {}", global_password_wordlist));
+    }
+    if !global_domain.is_empty() {
+        command.push_str(&format!(" --global.domain {}", global_domain));
+    }
+    if !target.is_empty() {
+        command.push_str(&format!(" {}", target));
     }
     if p.truthy("additional_args") {
         command.push_str(&format!(" {}", additional_args));
@@ -433,7 +567,7 @@ fn t_volatility(p: &Params) -> Result<String, String> {
 #[allow(unused_variables, unused_mut, unused_assignments, clippy::all)]
 fn t_msfvenom(p: &Params) -> Result<String, String> {
     let payload = p.get("payload", "");
-    let format_type = p.get("format", "");
+    let format_type = p.get("format_type", "");
     let output_file = p.get("output_file", "");
     let encoder = p.get("encoder", "");
     let iterations = p.get("iterations", "");
@@ -441,7 +575,7 @@ fn t_msfvenom(p: &Params) -> Result<String, String> {
     let mut command = String::new();
     if !p.truthy("payload") { return Err("payload parameter is required".into()); }
     command = format!("msfvenom -p {}", payload);
-    if p.truthy("format") {
+    if p.truthy("format_type") {
         command.push_str(&format!(" -f {}", format_type));
     }
     if p.truthy("output_file") {
@@ -713,9 +847,9 @@ fn t_waybackurls(p: &Params) -> Result<String, String> {
 #[allow(unused_variables, unused_mut, unused_assignments, clippy::all)]
 fn t_paramspider(p: &Params) -> Result<String, String> {
     let domain = p.get("domain", "");
-    let level = p.get("level", "2");
+    let level = int_param(p, "level", 2);
     let exclude = p.get("exclude", "png,jpg,gif,jpeg,swf,woff,svg,pdf,css,ico");
-    let output = p.get("output", "");
+    let output = p.get("output_file", "");
     let additional_args = p.get("additional_args", "");
     let mut command = String::new();
     if !p.truthy("domain") { return Err("domain parameter is required".into()); }
@@ -723,7 +857,7 @@ fn t_paramspider(p: &Params) -> Result<String, String> {
     if p.truthy("exclude") {
         command.push_str(&format!(" --exclude {}", exclude));
     }
-    if p.truthy("output") {
+    if p.truthy("output_file") {
         command.push_str(&format!(" -o {}", output));
     }
     if p.truthy("additional_args") {
@@ -780,35 +914,36 @@ fn t_jaeles(p: &Params) -> Result<String, String> {
 
 #[allow(unused_variables, unused_mut, unused_assignments, clippy::all)]
 fn t_httpx(p: &Params) -> Result<String, String> {
-    let target = p.get("target", "");
-    let probe = p.flag("probe", true);
-    let tech_detect = p.flag("tech_detect", false);
-    let status_code = p.flag("status_code", false);
+    let targets = p.get("targets", "");
+    let target_file = p.get("target_file", "");
+    let ports = p.get("ports", "");
+    let methods = p.get("methods", "GET");
     let content_length = p.flag("content_length", false);
-    let title = p.flag("title", false);
-    let web_server = p.flag("web_server", false);
-    let threads = p.get("threads", "50");
+    let output_file = p.get("output_file", "");
     let additional_args = p.get("additional_args", "");
     let mut command = String::new();
-    if !p.truthy("target") { return Err("target parameter is required".into()); }
-    command = format!("httpx -l {} -t {}", target, threads);
-    if p.truthy("probe") {
-        command.push_str(" -probe");
+    if targets.is_empty() && target_file.is_empty() {
+        return Err("targets or target_file parameter is required".into());
     }
-    if p.truthy("tech_detect") {
-        command.push_str(" -tech-detect");
+    command = if !target_file.is_empty() {
+        format!("httpx -l {}", target_file)
+    } else {
+        format!("echo '{}' | httpx", targets)
+    };
+    if !ports.is_empty() {
+        command.push_str(&format!(" -ports {}", ports));
+    }
+    if !methods.is_empty() {
+        command.push_str(&format!(" -x {}", methods));
     }
     if p.truthy("status_code") {
         command.push_str(" -sc");
     }
-    if p.truthy("content_length") {
+    if content_length {
         command.push_str(" -cl");
     }
-    if p.truthy("title") {
-        command.push_str(" -title");
-    }
-    if p.truthy("web_server") {
-        command.push_str(" -server");
+    if !output_file.is_empty() {
+        command.push_str(&format!(" -o {}", output_file));
     }
     if p.truthy("additional_args") {
         command.push_str(&format!(" {}", additional_args));
@@ -923,8 +1058,10 @@ fn t_dnsenum(p: &Params) -> Result<String, String> {
 #[allow(unused_variables, unused_mut, unused_assignments, clippy::all)]
 fn t_api_schema_analyzer(p: &Params) -> Result<String, String> {
     let schema_url = p.get("schema_url", "");
+    let schema_type = p.get("schema_type", "openapi");
     let mut command = String::new();
     if !p.truthy("schema_url") { return Err("schema_url parameter is required".into()); }
+    let _ = &schema_type;
     command = format!("curl -s '{}'", schema_url);
     Ok(command)
 }

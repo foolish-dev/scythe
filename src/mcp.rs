@@ -96,8 +96,14 @@ pub fn catalog() -> &'static [ToolDef] {
                 Param {
                     name: "content",
                     ty: Ty::Str,
+                    required: true,
+                    desc: "File contents.",
+                },
+                Param {
+                    name: "binary",
+                    ty: Ty::Bool,
                     required: false,
-                    desc: "File contents (empty if omitted).",
+                    desc: "Treat the content as binary data.",
                 },
             ],
         },
@@ -116,8 +122,14 @@ pub fn catalog() -> &'static [ToolDef] {
                 Param {
                     name: "content",
                     ty: Ty::Str,
-                    required: false,
+                    required: true,
                     desc: "New file contents.",
+                },
+                Param {
+                    name: "append",
+                    ty: Ty::Bool,
+                    required: false,
+                    desc: "Append to the file instead of overwriting it.",
                 },
             ],
         },
@@ -138,7 +150,12 @@ pub fn catalog() -> &'static [ToolDef] {
             desc: "List files in the Scythe server's working directory.",
             method: Get,
             path: "/api/files/list",
-            params: &[],
+            params: &[Param {
+                name: "directory",
+                ty: Ty::Str,
+                required: false,
+                desc: "Directory to list (defaults to the working directory).",
+            }],
         },
         // ─── Python ──────────────────────────────────────────────────────────
         ToolDef {
@@ -146,24 +163,46 @@ pub fn catalog() -> &'static [ToolDef] {
             desc: "Install a Python package with pip on the Scythe host.",
             method: Post,
             path: "/api/python/install",
-            params: &[Param {
-                name: "package",
-                ty: Ty::Str,
-                required: true,
-                desc: "Package specifier for `pip install`.",
-            }],
+            params: &[
+                Param {
+                    name: "package",
+                    ty: Ty::Str,
+                    required: true,
+                    desc: "Package specifier for `pip install`.",
+                },
+                Param {
+                    name: "env_name",
+                    ty: Ty::Str,
+                    required: false,
+                    desc: "Target virtual-environment name.",
+                },
+            ],
         },
         ToolDef {
             name: "execute_python_script",
             desc: "Run a Python 3 script on the Scythe host and return its output.",
             method: Post,
             path: "/api/python/execute",
-            params: &[Param {
-                name: "code",
-                ty: Ty::Str,
-                required: true,
-                desc: "Python source to execute.",
-            }],
+            params: &[
+                Param {
+                    name: "script",
+                    ty: Ty::Str,
+                    required: true,
+                    desc: "Python source to execute.",
+                },
+                Param {
+                    name: "env_name",
+                    ty: Ty::Str,
+                    required: false,
+                    desc: "Virtual-environment name to run under.",
+                },
+                Param {
+                    name: "filename",
+                    ty: Ty::Str,
+                    required: false,
+                    desc: "Write the script to this path before running it.",
+                },
+            ],
         },
         // ─── Processes ───────────────────────────────────────────────────────
         ToolDef {
