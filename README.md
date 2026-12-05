@@ -42,6 +42,17 @@ browser / HTTP-framework engines (`browser-agent`, `burpsuite-alternative`, and
 the non-`request` actions of `http-framework`); those are registered but return
 a clear error rather than a fabricated command.
 
+## Install
+
+One line — builds and installs `scythe-server` and `scythe-mcp` into
+`~/.cargo/bin` (needs the [Rust toolchain](https://rustup.rs)):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/foolish-dev/scythe/main/install.sh | sh
+```
+
+Or with cargo directly: `cargo install --git https://github.com/foolish-dev/scythe --bins`.
+
 ## Build
 
 ```bash
