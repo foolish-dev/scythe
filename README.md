@@ -145,13 +145,13 @@ tool becomes its own MCP tool, alongside `run_command`, the management tools
 and the intelligence / payload / visual tools. Leave `alwaysAllow` empty unless
 you want the agent to execute tools without per-call approval.
 
-The MCP surface mirrors upstream HexStrike's full tool set — all 150 of its MCP
-tools, with matching names, descriptions and parameter schemas down to parameter
-types and required flags — plus scythe's own additions (CTF and more), for 169
-tools in total. Seven of the 150 are
-advertised for surface parity but not implemented: the internal HTTP-intercept /
-Burp engines (`http_intruder`, `http_repeater`, `http_set_rules`,
-`http_set_scope`, `burpsuite_scan`) and the AI exploit/payload generators
+The MCP surface mirrors upstream HexStrike's full tool set — every one of its 150
+MCP tools, each matching upstream name-for-name on description and full parameter
+schema (parameter types and required flags included) — plus scythe's own
+additions (CTF and more), for 169 tools in total. Seven of the 150 are advertised
+for surface parity but not implemented: the internal HTTP-intercept / Burp
+engines (`http_intruder`, `http_repeater`, `http_set_rules`, `http_set_scope`,
+`burpsuite_scan`) and the AI exploit/payload generators
 (`generate_exploit_from_cve`, `ai_generate_attack_suite`). Each returns a clear
 out-of-scope error rather than a fabricated result.
 
