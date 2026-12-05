@@ -65,6 +65,133 @@ fn object_schema() -> Arc<JsonObject> {
     }))
 }
 
+/// Upstream HexStrike MCP tool name → Scythe registry tool key.
+///
+/// Scythe names each base tool after its CLI binary (`nmap`, `binwalk`), while
+/// the upstream HexStrike MCP advertises verbose, suffixed names (`nmap_scan`,
+/// `binwalk_analyze`). Advertising these aliases (and resolving them back to the
+/// registry key on call) makes `scythe-mcp` a drop-in for the upstream MCP: an
+/// agent written against HexStrike's tool names drives Scythe unchanged. Several
+/// upstream names map to one Scythe tool (e.g. `arjun_scan` /
+/// `arjun_parameter_discovery` → `arjun`); each is advertised, all forward to
+/// the same `/api/tools/<key>`. The bare key still works on call for
+/// back-compat. Mapping is derived from upstream `hexstrike_mcp.py`
+/// (`safe_post("api/tools/<key>")`).
+const TOOL_ALIASES: &[(&str, &str)] = &[
+    ("amass_scan", "amass"),
+    ("anew_data_processing", "anew"),
+    ("angr_symbolic_execution", "angr"),
+    ("arjun_parameter_discovery", "arjun"),
+    ("arjun_scan", "arjun"),
+    ("arp_scan_discovery", "arp-scan"),
+    ("autorecon_comprehensive", "autorecon"),
+    ("autorecon_scan", "autorecon"),
+    ("binwalk_analyze", "binwalk"),
+    ("browser_agent_inspect", "browser-agent"),
+    ("burpsuite_alternative_scan", "burpsuite-alternative"),
+    ("checkov_iac_scan", "checkov"),
+    ("checksec_analyze", "checksec"),
+    ("clair_vulnerability_scan", "clair"),
+    ("cloudmapper_analysis", "cloudmapper"),
+    ("dalfox_xss_scan", "dalfox"),
+    ("dirb_scan", "dirb"),
+    ("dirsearch_scan", "dirsearch"),
+    ("dnsenum_scan", "dnsenum"),
+    ("docker_bench_security_scan", "docker-bench-security"),
+    ("dotdotpwn_scan", "dotdotpwn"),
+    ("enum4linux_ng_advanced", "enum4linux-ng"),
+    ("enum4linux_scan", "enum4linux"),
+    ("exiftool_extract", "exiftool"),
+    ("falco_runtime_monitoring", "falco"),
+    ("feroxbuster_scan", "feroxbuster"),
+    ("ffuf_scan", "ffuf"),
+    ("fierce_scan", "fierce"),
+    ("foremost_carving", "foremost"),
+    ("gau_discovery", "gau"),
+    ("gdb_analyze", "gdb"),
+    ("gdb_peda_debug", "gdb-peda"),
+    ("ghidra_analysis", "ghidra"),
+    ("gobuster_scan", "gobuster"),
+    ("hakrawler_crawl", "hakrawler"),
+    ("hashcat_crack", "hashcat"),
+    ("hashpump_attack", "hashpump"),
+    ("http_framework_test", "http-framework"),
+    ("httpx_probe", "httpx"),
+    ("hydra_attack", "hydra"),
+    ("jaeles_vulnerability_scan", "jaeles"),
+    ("john_crack", "john"),
+    ("katana_crawl", "katana"),
+    ("kube_bench_cis", "kube-bench"),
+    ("kube_hunter_scan", "kube-hunter"),
+    ("libc_database_lookup", "libc-database"),
+    ("masscan_high_speed", "masscan"),
+    ("metasploit_run", "metasploit"),
+    ("msfvenom_generate", "msfvenom"),
+    ("nbtscan_netbios", "nbtscan"),
+    ("netexec_scan", "netexec"),
+    ("nikto_scan", "nikto"),
+    ("nmap_advanced_scan", "nmap-advanced"),
+    ("nmap_scan", "nmap"),
+    ("nuclei_scan", "nuclei"),
+    ("objdump_analyze", "objdump"),
+    ("one_gadget_search", "one-gadget"),
+    ("pacu_exploitation", "pacu"),
+    ("paramspider_discovery", "paramspider"),
+    ("paramspider_mining", "paramspider"),
+    ("prowler_scan", "prowler"),
+    ("pwninit_setup", "pwninit"),
+    ("pwntools_exploit", "pwntools"),
+    ("qsreplace_parameter_replacement", "qsreplace"),
+    ("radare2_analyze", "radare2"),
+    ("responder_credential_harvest", "responder"),
+    ("ropgadget_search", "ropgadget"),
+    ("ropper_gadget_search", "ropper"),
+    ("rpcclient_enumeration", "rpcclient"),
+    ("rustscan_fast_scan", "rustscan"),
+    ("scout_suite_assessment", "scout-suite"),
+    ("smbmap_scan", "smbmap"),
+    ("sqlmap_scan", "sqlmap"),
+    ("steghide_analysis", "steghide"),
+    ("strings_extract", "strings"),
+    ("subfinder_scan", "subfinder"),
+    ("terrascan_iac_scan", "terrascan"),
+    ("trivy_scan", "trivy"),
+    ("uro_url_filtering", "uro"),
+    ("volatility3_analyze", "volatility3"),
+    ("volatility_analyze", "volatility"),
+    ("wafw00f_scan", "wafw00f"),
+    ("waybackurls_discovery", "waybackurls"),
+    ("wfuzz_scan", "wfuzz"),
+    ("wpscan_analyze", "wpscan"),
+    ("x8_parameter_discovery", "x8"),
+    ("xsser_scan", "xsser"),
+    ("xxd_hexdump", "xxd"),
+    ("zap_scan", "zap"),
+];
+
+/// Upstream MCP alias name(s) to advertise for a registry key; the bare key
+/// itself when the tool has no upstream counterpart (Scythe-only extras).
+fn aliases_for(key: &'static str) -> Vec<&'static str> {
+    let v: Vec<&'static str> = TOOL_ALIASES
+        .iter()
+        .filter(|(_, k)| *k == key)
+        .map(|(a, _)| *a)
+        .collect();
+    if v.is_empty() {
+        vec![key]
+    } else {
+        v
+    }
+}
+
+/// Resolve an incoming MCP tool name (upstream alias or bare) to its registry key.
+fn alias_to_key(name: &str) -> Option<&'static str> {
+    TOOL_ALIASES
+        .iter()
+        .find(|(a, _)| *a == name)
+        .map(|(_, k)| *k)
+}
+
 impl ScytheMcp {
     /// Forward to a Scythe endpoint with the given HTTP method. GET sends no
     /// body; POST and DELETE send `body` as JSON.
@@ -131,18 +258,24 @@ impl ServerHandler for ScytheMcp {
                 "additionalProperties": true
             })),
         )];
-        for name in scythe::tools::tool_names() {
-            let params = scythe::registry_schema::registry_params(name);
-            let sch = if params.is_empty() {
-                object_schema()
-            } else {
-                schema(mcp::json_schema(params))
-            };
-            tools.push(Tool::new(
-                name.to_string(),
-                format!("Run the {name} security tool (POST /api/tools/{name})."),
-                sch,
-            ));
+        for key in scythe::tools::tool_names() {
+            let params = scythe::registry_schema::registry_params(key);
+            // Advertise under the upstream HexStrike MCP name(s) when one maps to
+            // this key, so scythe-mcp mirrors the upstream tool surface; a
+            // Scythe-only tool keeps its bare name. All names forward to the same
+            // /api/tools/<key>.
+            for name in aliases_for(key) {
+                let sch = if params.is_empty() {
+                    object_schema()
+                } else {
+                    schema(mcp::json_schema(params))
+                };
+                tools.push(Tool::new(
+                    name.to_string(),
+                    format!("Run the {key} security tool (POST /api/tools/{key})."),
+                    sch,
+                ));
+            }
         }
         for def in mcp::catalog() {
             tools.push(Tool::new(
@@ -168,10 +301,15 @@ impl ServerHandler for ScytheMcp {
     ) -> Result<CallToolResponse, McpError> {
         let name = request.name.to_string();
         let args = Value::Object(request.arguments.unwrap_or_default());
+        // An upstream-alias name (e.g. `nmap_scan`) resolves to its registry key
+        // (`nmap`); a bare registry name resolves to itself.
+        let reg_key = alias_to_key(&name)
+            .map(str::to_string)
+            .unwrap_or_else(|| name.clone());
         let result = if name == "run_command" {
             self.forward(Method::Post, "/api/command", args).await
-        } else if scythe::tools::registry().contains_key(name.as_str()) {
-            self.forward(Method::Post, &format!("/api/tools/{name}"), args)
+        } else if scythe::tools::registry().contains_key(reg_key.as_str()) {
+            self.forward(Method::Post, &format!("/api/tools/{reg_key}"), args)
                 .await
         } else if let Some(def) = mcp::lookup(&name) {
             // Catalog tool: substitute {pid} into the path from the argument.
@@ -217,4 +355,57 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let service = serve_server(handler, stdio()).await?;
     service.waiting().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{alias_to_key, aliases_for, TOOL_ALIASES};
+    use std::collections::HashSet;
+
+    #[test]
+    fn every_alias_targets_a_real_registry_tool() {
+        let reg = scythe::tools::registry();
+        for (alias, key) in TOOL_ALIASES {
+            assert!(
+                reg.contains_key(key),
+                "alias {alias:?} maps to unknown registry key {key:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_alias_name_collides_with_a_registry_key() {
+        // Advertised alias names must not shadow a bare registry tool, or a call
+        // would resolve ambiguously.
+        let reg = scythe::tools::registry();
+        for (alias, _) in TOOL_ALIASES {
+            assert!(
+                !reg.contains_key(alias),
+                "alias name {alias:?} also exists as a registry key"
+            );
+        }
+    }
+
+    #[test]
+    fn alias_names_are_unique() {
+        let mut seen = HashSet::new();
+        for (alias, _) in TOOL_ALIASES {
+            assert!(seen.insert(*alias), "duplicate alias {alias:?}");
+        }
+    }
+
+    #[test]
+    fn resolve_and_advertise() {
+        // Upstream name resolves to the registry key.
+        assert_eq!(alias_to_key("nmap_scan"), Some("nmap"));
+        assert_eq!(alias_to_key("binwalk_analyze"), Some("binwalk"));
+        // A bare registry key is not itself an alias name.
+        assert_eq!(alias_to_key("nmap"), None);
+        // Many-to-one: both upstream names advertise, forwarding to one key.
+        let mut arjun = aliases_for("arjun");
+        arjun.sort_unstable();
+        assert_eq!(arjun, vec!["arjun_parameter_discovery", "arjun_scan"]);
+        // A Scythe-only tool with no upstream counterpart keeps its bare name.
+        assert_eq!(aliases_for("cewl"), vec!["cewl"]);
+    }
 }
