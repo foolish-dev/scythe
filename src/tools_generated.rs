@@ -849,7 +849,9 @@ fn t_paramspider(p: &Params) -> Result<String, String> {
     let domain = p.get("domain", "");
     let level = int_param(p, "level", 2);
     let exclude = p.get("exclude", "png,jpg,gif,jpeg,swf,woff,svg,pdf,css,ico");
-    let output = p.get("output_file", "");
+    let output_file = p.get("output_file", "");
+    let output = p.get("output", "");
+    let output = if output_file.is_empty() { output } else { output_file };
     let additional_args = p.get("additional_args", "");
     let mut command = String::new();
     if !p.truthy("domain") { return Err("domain parameter is required".into()); }
@@ -857,7 +859,7 @@ fn t_paramspider(p: &Params) -> Result<String, String> {
     if p.truthy("exclude") {
         command.push_str(&format!(" --exclude {}", exclude));
     }
-    if p.truthy("output_file") {
+    if !output.is_empty() {
         command.push_str(&format!(" -o {}", output));
     }
     if p.truthy("additional_args") {

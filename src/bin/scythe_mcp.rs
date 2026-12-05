@@ -477,6 +477,238 @@ fn stub_reason(name: &str) -> Option<&'static str> {
         .map(|(_, r, _)| *r)
 }
 
+/// Upstream maps three HexStrike MCP names to a single Scythe endpoint each,
+/// but advertises every name with a *different* parameter subset (the one-to-many
+/// alias "twins"): arjun_scan/arjun_parameter_discovery, autorecon_scan/
+/// autorecon_comprehensive and paramspider_discovery/paramspider_mining. The
+/// shared endpoints read the union of each pair's parameters, so every name is
+/// accepted; these overrides advertise each name with exactly the parameters
+/// upstream does. Empty `desc` => the field is omitted from the schema, matching
+/// upstream (which advertises no parameter descriptions). autorecon_scan needs no
+/// override: its generated schema already equals upstream's full flag set.
+const ALIAS_SCHEMA_OVERRIDE: &[(&str, &[Param])] = &[
+    (
+        "arjun_scan",
+        &[
+            Param {
+                name: "url",
+                ty: Ty::Str,
+                required: true,
+                desc: "",
+            },
+            Param {
+                name: "method",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "data",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "headers",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "timeout",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "output_file",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "additional_args",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+        ],
+    ),
+    (
+        "arjun_parameter_discovery",
+        &[
+            Param {
+                name: "url",
+                ty: Ty::Str,
+                required: true,
+                desc: "",
+            },
+            Param {
+                name: "method",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "wordlist",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "delay",
+                ty: Ty::Int,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "threads",
+                ty: Ty::Int,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "stable",
+                ty: Ty::Bool,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "additional_args",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+        ],
+    ),
+    (
+        "autorecon_comprehensive",
+        &[
+            Param {
+                name: "target",
+                ty: Ty::Str,
+                required: true,
+                desc: "",
+            },
+            Param {
+                name: "output_dir",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "port_scans",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "service_scans",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "heartbeat",
+                ty: Ty::Int,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "timeout",
+                ty: Ty::Int,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "additional_args",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+        ],
+    ),
+    (
+        "paramspider_discovery",
+        &[
+            Param {
+                name: "domain",
+                ty: Ty::Str,
+                required: true,
+                desc: "",
+            },
+            Param {
+                name: "exclude",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "output_file",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "level",
+                ty: Ty::Int,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "additional_args",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+        ],
+    ),
+    (
+        "paramspider_mining",
+        &[
+            Param {
+                name: "domain",
+                ty: Ty::Str,
+                required: true,
+                desc: "",
+            },
+            Param {
+                name: "level",
+                ty: Ty::Int,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "exclude",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "output",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "additional_args",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+        ],
+    ),
+];
+
+/// The exact upstream parameter schema for a one-to-many alias name, if it has
+/// one (see [`ALIAS_SCHEMA_OVERRIDE`]).
+fn alias_schema_override(name: &str) -> Option<&'static [Param]> {
+    ALIAS_SCHEMA_OVERRIDE
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, p)| *p)
+}
+
 /// Seconds since the Unix epoch, for workflow timestamps.
 fn epoch_secs() -> f64 {
     SystemTime::now()
@@ -858,10 +1090,13 @@ impl ServerHandler for ScytheMcp {
             // Scythe-only tool keeps its bare name. All names forward to the same
             // /api/tools/<key>.
             for name in aliases_for(key) {
-                let sch = if params.is_empty() {
+                // A one-to-many alias advertises its own upstream parameter
+                // subset; every other name uses the registry schema.
+                let aparams = alias_schema_override(name).unwrap_or(params);
+                let sch = if aparams.is_empty() {
                     object_schema()
                 } else {
-                    schema(mcp::json_schema(params))
+                    schema(mcp::json_schema(aparams))
                 };
                 let desc = scythe::tool_descriptions::description_for(name)
                     .map(str::to_string)
@@ -1111,5 +1346,32 @@ mod tests {
             assert!(alias_to_key(name).is_none());
             assert!(scythe::intel::mcp_tools().iter().all(|d| d.name != *name));
         }
+    }
+
+    #[test]
+    fn alias_overrides_isolate_one_to_many_twins() {
+        // Each override name maps to a registry endpoint that serves two
+        // upstream names with different parameter subsets.
+        for (name, params) in ALIAS_SCHEMA_OVERRIDE {
+            assert!(alias_to_key(name).is_some(), "{name} is not an alias");
+            assert!(!params.is_empty());
+            // url/domain/target is the one required input in each subset.
+            assert_eq!(params.iter().filter(|p| p.required).count(), 1);
+        }
+        // Non-twin names fall through to the registry schema.
+        assert!(alias_schema_override("nmap_scan").is_none());
+        // The distinguishing parameters that separate each twin from its sibling.
+        let has = |name: &str, p: &str| {
+            alias_schema_override(name)
+                .unwrap()
+                .iter()
+                .any(|x| x.name == p)
+        };
+        assert!(has("arjun_parameter_discovery", "wordlist") && !has("arjun_scan", "wordlist"));
+        assert!(has("paramspider_mining", "output") && !has("paramspider_discovery", "output"));
+        assert!(
+            has("paramspider_discovery", "output_file")
+                && !has("paramspider_mining", "output_file")
+        );
     }
 }

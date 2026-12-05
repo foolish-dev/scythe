@@ -180,6 +180,30 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 desc: "Path to write output to.",
             },
             Param {
+                name: "wordlist",
+                ty: Ty::Str,
+                required: false,
+                desc: "Path to a wordlist.",
+            },
+            Param {
+                name: "delay",
+                ty: Ty::Str,
+                required: false,
+                desc: "The delay parameter.",
+            },
+            Param {
+                name: "threads",
+                ty: Ty::Str,
+                required: false,
+                desc: "Number of threads.",
+            },
+            Param {
+                name: "stable",
+                ty: Ty::Bool,
+                required: false,
+                desc: "The stable parameter.",
+            },
+            Param {
                 name: "additional_args",
                 ty: Ty::Str,
                 required: false,
@@ -2473,6 +2497,12 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
                 ty: Ty::Str,
                 required: false,
                 desc: "Path to write output to.",
+            },
+            Param {
+                name: "output",
+                ty: Ty::Str,
+                required: false,
+                desc: "The output parameter.",
             },
             Param {
                 name: "additional_args",

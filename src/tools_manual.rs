@@ -157,6 +157,11 @@ fn t_arjun(p: &Params) -> Result<String, String> {
     let headers = p.get("headers", "");
     let timeout = p.get("timeout", "");
     let output_file = p.get("output_file", "");
+    // Parameter-discovery (arjun_parameter_discovery) inputs; both twins share
+    // this endpoint, so it reads the union of their parameters.
+    let wordlist = p.get("wordlist", "");
+    let delay = p.get("delay", "");
+    let threads = p.get("threads", "");
     if url.is_empty() {
         return Err("URL parameter is required".into());
     }
@@ -172,6 +177,18 @@ fn t_arjun(p: &Params) -> Result<String, String> {
     }
     if !output_file.is_empty() {
         command.push_str(&format!(" -oJ {output_file}"));
+    }
+    if !wordlist.is_empty() {
+        command.push_str(&format!(" -w {wordlist}"));
+    }
+    if !threads.is_empty() {
+        command.push_str(&format!(" -t {threads}"));
+    }
+    if !delay.is_empty() {
+        command.push_str(&format!(" -d {delay}"));
+    }
+    if p.flag("stable", false) {
+        command.push_str(" --stable");
     }
     push_additional(&mut command, p);
     Ok(command)
