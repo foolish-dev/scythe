@@ -145,6 +145,13 @@ tool becomes its own MCP tool, alongside `run_command`, the management tools
 and the intelligence / payload / visual tools. Leave `alwaysAllow` empty unless
 you want the agent to execute tools without per-call approval.
 
+The MCP surface mirrors upstream HexStrike's full tool set — all 150 of its MCP
+tools, with matching parameter schemas — plus scythe's own additions (CTF and
+more), for 162 tools in total. The only upstream tools left out are the internal
+browser / HTTP-intercept engines (`browser-agent`, `burpsuite-alternative`, the
+non-`request` `http-framework` actions, `burpsuite_scan`) and the functional
+exploit/payload generators (`generate_exploit_from_cve`, `ai_generate_attack_suite`).
+
 ## Development
 
 CI (`.github/workflows/ci.yml`) runs on stable Rust:
