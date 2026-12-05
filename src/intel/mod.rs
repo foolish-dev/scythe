@@ -9,6 +9,7 @@ pub mod decision;
 pub mod errors;
 pub mod payloads;
 pub mod visual;
+pub mod vuln_intel;
 
 /// Merged router of all intel subsystems.
 pub fn router() -> Router<Shared> {
@@ -19,6 +20,7 @@ pub fn router() -> Router<Shared> {
         .merge(errors::router())
         .merge(bugbounty::router())
         .merge(ctf::router())
+        .merge(vuln_intel::router())
 }
 
 /// All group-3 MCP tool definitions.
@@ -30,5 +32,6 @@ pub fn mcp_tools() -> Vec<&'static crate::mcp::ToolDef> {
         .chain(errors::MCP_TOOLS.iter())
         .chain(bugbounty::MCP_TOOLS.iter())
         .chain(ctf::MCP_TOOLS.iter())
+        .chain(vuln_intel::MCP_TOOLS.iter())
         .collect()
 }
