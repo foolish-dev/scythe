@@ -4,6 +4,7 @@ use axum::Router;
 use crate::server::Shared;
 
 pub mod bugbounty;
+pub mod ctf;
 pub mod decision;
 pub mod errors;
 pub mod payloads;
@@ -17,6 +18,7 @@ pub fn router() -> Router<Shared> {
         .merge(visual::router())
         .merge(errors::router())
         .merge(bugbounty::router())
+        .merge(ctf::router())
 }
 
 /// All group-3 MCP tool definitions.
@@ -27,5 +29,6 @@ pub fn mcp_tools() -> Vec<&'static crate::mcp::ToolDef> {
         .chain(visual::MCP_TOOLS.iter())
         .chain(errors::MCP_TOOLS.iter())
         .chain(bugbounty::MCP_TOOLS.iter())
+        .chain(ctf::MCP_TOOLS.iter())
         .collect()
 }
