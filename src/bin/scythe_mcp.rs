@@ -7,6 +7,7 @@
 //! `scythe_mcp.py --server <url>` client.
 
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
 use rmcp::model::{
@@ -16,7 +17,7 @@ use rmcp::model::{
 };
 use rmcp::service::RequestContext;
 use rmcp::{serve_server, transport::io::stdio, ErrorData as McpError, RoleServer, ServerHandler};
-use scythe::mcp::{self, Method};
+use scythe::mcp::{self, Method, Param, Ty};
 use serde_json::{json, Value};
 
 #[derive(Parser)]
@@ -192,6 +193,126 @@ fn alias_to_key(name: &str) -> Option<&'static str> {
         .map(|(_, k)| *k)
 }
 
+/// Orchestrator ("workflow") tools: implemented client-side in the bridge by
+/// chaining existing Scythe endpoints, mirroring the upstream HexStrike MCP
+/// where these are MCP-client functions rather than server routes. Each name is
+/// dispatched specially in `call_tool`.
+const WORKFLOW_TOOLS: &[(&str, &str, &[Param])] = &[
+    (
+        "ai_reconnaissance_workflow",
+        "AI-driven recon workflow: analyze target, build an attack chain, then run an intelligent scan.",
+        &[
+            Param {
+                name: "target",
+                ty: Ty::Str,
+                required: true,
+                desc: "Target for reconnaissance.",
+            },
+            Param {
+                name: "depth",
+                ty: Ty::Str,
+                required: false,
+                desc: "surface | standard | deep (default standard).",
+            },
+        ],
+    ),
+    (
+        "ai_vulnerability_assessment",
+        "AI-driven vulnerability assessment: profile the target then run a prioritized scan.",
+        &[
+            Param {
+                name: "target",
+                ty: Ty::Str,
+                required: true,
+                desc: "Target for vulnerability assessment.",
+            },
+            Param {
+                name: "focus_areas",
+                ty: Ty::Str,
+                required: false,
+                desc: "Comma-separated focus areas: web, network, api, all (default all).",
+            },
+        ],
+    ),
+    (
+        "comprehensive_api_audit",
+        "Comprehensive API security audit combining fuzzing, schema, JWT and GraphQL checks.",
+        &[
+            Param {
+                name: "base_url",
+                ty: Ty::Str,
+                required: true,
+                desc: "Base URL of the API.",
+            },
+            Param {
+                name: "schema_url",
+                ty: Ty::Str,
+                required: false,
+                desc: "Optional API schema URL.",
+            },
+            Param {
+                name: "jwt_token",
+                ty: Ty::Str,
+                required: false,
+                desc: "Optional JWT token to analyze.",
+            },
+            Param {
+                name: "graphql_endpoint",
+                ty: Ty::Str,
+                required: false,
+                desc: "Optional GraphQL endpoint.",
+            },
+        ],
+    ),
+];
+
+/// Seconds since the Unix epoch, for workflow timestamps.
+fn epoch_secs() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
+}
+
+/// Recon objective by depth (upstream: surface -> quick, otherwise comprehensive).
+fn recon_objective(depth: &str) -> &'static str {
+    if depth == "surface" {
+        "quick"
+    } else {
+        "comprehensive"
+    }
+}
+
+/// Recon tool budget by depth (upstream: deep 8, surface 3, else 5).
+fn recon_max_tools(depth: &str) -> i64 {
+    match depth {
+        "deep" => 8,
+        "surface" => 3,
+        _ => 5,
+    }
+}
+
+/// Vulnerability-assessment objective (upstream focus_areas / target_type logic).
+fn vuln_objective(focus_areas: &str, target_type: &str) -> &'static str {
+    if focus_areas == "all"
+        || (focus_areas.contains("web") && target_type == "web_application")
+        || (focus_areas.contains("network") && target_type == "network_host")
+    {
+        "comprehensive"
+    } else {
+        "quick"
+    }
+}
+
+/// Count entries of an upstream-shaped `outer.inner` array (0 if absent).
+fn count_at(v: &Value, outer: &str, inner: &str) -> i64 {
+    v.get(outer)
+        .and_then(|o| o.get(inner))
+        .and_then(|a| a.as_array())
+        .map(|a| a.len() as i64)
+        .unwrap_or(0)
+}
+
 impl ScytheMcp {
     /// Forward to a Scythe endpoint with the given HTTP method. GET sends no
     /// body; POST and DELETE send `body` as JSON.
@@ -218,6 +339,248 @@ impl ScytheMcp {
                 "failed to reach Scythe server at {url}: {e}"
             ))]),
         }
+    }
+
+    /// POST to a Scythe endpoint and parse the JSON response, for the workflow
+    /// orchestrators that need to inspect intermediate results.
+    async fn post_json(&self, path: &str, body: Value) -> Result<Value, String> {
+        let url = format!("{}{}", self.server.trim_end_matches('/'), path);
+        match self.http.post(&url).json(&body).send().await {
+            Ok(resp) => {
+                let text = resp.text().await.unwrap_or_default();
+                serde_json::from_str(&text).map_err(|e| format!("invalid JSON from {path}: {e}"))
+            }
+            Err(e) => Err(format!("failed to reach Scythe server at {url}: {e}")),
+        }
+    }
+
+    fn ok_json(v: Value) -> CallToolResult {
+        CallToolResult::success(vec![ContentBlock::text(v.to_string())])
+    }
+
+    fn err_text(e: String) -> CallToolResult {
+        CallToolResult::error(vec![ContentBlock::text(e)])
+    }
+
+    /// `ai_reconnaissance_workflow`: analyze-target → create-attack-chain → smart-scan.
+    async fn recon_workflow(&self, args: &Value) -> CallToolResult {
+        let target = args
+            .get("target")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let depth = args
+            .get("depth")
+            .and_then(Value::as_str)
+            .unwrap_or("standard");
+
+        let analysis = match self
+            .post_json(
+                "/api/intelligence/analyze-target",
+                json!({ "target": target }),
+            )
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => return Self::err_text(e),
+        };
+        if analysis.get("success").and_then(Value::as_bool) == Some(false) {
+            return Self::ok_json(analysis);
+        }
+        let objective = recon_objective(depth);
+        let chain = match self
+            .post_json(
+                "/api/intelligence/create-attack-chain",
+                json!({ "target": target, "objective": objective }),
+            )
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => return Self::err_text(e),
+        };
+        if chain.get("success").and_then(Value::as_bool) == Some(false) {
+            return Self::ok_json(chain);
+        }
+        let scan = match self
+            .post_json(
+                "/api/intelligence/smart-scan",
+                json!({ "target": target, "objective": objective, "max_tools": recon_max_tools(depth) }),
+            )
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => return Self::err_text(e),
+        };
+        Self::ok_json(json!({
+            "success": true,
+            "target": target,
+            "depth": depth,
+            "target_analysis": analysis.get("target_profile").cloned().unwrap_or_else(|| json!({})),
+            "attack_chain": chain.get("attack_chain").cloned().unwrap_or_else(|| json!({})),
+            "scan_results": scan.get("scan_results").cloned().unwrap_or_else(|| json!({})),
+            "timestamp": epoch_secs(),
+        }))
+    }
+
+    /// `ai_vulnerability_assessment`: analyze-target → prioritized smart-scan.
+    async fn vuln_assessment(&self, args: &Value) -> CallToolResult {
+        let target = args
+            .get("target")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let focus_areas = args
+            .get("focus_areas")
+            .and_then(Value::as_str)
+            .unwrap_or("all");
+
+        let analysis = match self
+            .post_json(
+                "/api/intelligence/analyze-target",
+                json!({ "target": target }),
+            )
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => return Self::err_text(e),
+        };
+        if analysis.get("success").and_then(Value::as_bool) == Some(false) {
+            return Self::ok_json(analysis);
+        }
+        let profile = analysis
+            .get("target_profile")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        let target_type = profile
+            .get("target_type")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown");
+        let objective = vuln_objective(focus_areas, target_type);
+        let scan = match self
+            .post_json(
+                "/api/intelligence/smart-scan",
+                json!({ "target": target, "objective": objective, "max_tools": 6 }),
+            )
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => return Self::err_text(e),
+        };
+        Self::ok_json(json!({
+            "success": true,
+            "target": target,
+            "focus_areas": focus_areas,
+            "target_analysis": profile,
+            "vulnerability_scan": scan.get("scan_results").cloned().unwrap_or_else(|| json!({})),
+            "risk_assessment": {
+                "risk_level": profile.get("risk_level").cloned().unwrap_or_else(|| json!("unknown")),
+                "attack_surface_score": profile.get("attack_surface_score").cloned().unwrap_or_else(|| json!(0)),
+                "confidence_score": profile.get("confidence_score").cloned().unwrap_or_else(|| json!(0)),
+            },
+            "timestamp": epoch_secs(),
+        }))
+    }
+
+    /// `comprehensive_api_audit`: fuzz the API, then optionally analyze schema,
+    /// JWT and GraphQL, aggregating the results.
+    async fn api_audit(&self, args: &Value) -> CallToolResult {
+        let base_url = args
+            .get("base_url")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let schema_url = args
+            .get("schema_url")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let jwt_token = args
+            .get("jwt_token")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let graphql_endpoint = args
+            .get("graphql_endpoint")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+
+        let mut audit = json!({ "base_url": base_url, "audit_timestamp": epoch_secs() });
+        let mut tests: Vec<Value> = Vec::new();
+        let mut total_vulns: i64 = 0;
+        let ok = |v: &Value| v.get("success").and_then(Value::as_bool) != Some(false);
+
+        if let Ok(fuzz) = self
+            .post_json(
+                "/api/tools/api_fuzzer",
+                json!({ "base_url": base_url, "endpoints": "" }),
+            )
+            .await
+        {
+            if ok(&fuzz) {
+                tests.push(json!("api_fuzzing"));
+                audit["api_fuzzing"] = fuzz;
+            }
+        }
+        if !schema_url.is_empty() {
+            if let Ok(s) = self
+                .post_json(
+                    "/api/tools/api_schema_analyzer",
+                    json!({ "schema_url": schema_url }),
+                )
+                .await
+            {
+                if ok(&s) {
+                    tests.push(json!("schema_analysis"));
+                    total_vulns += count_at(&s, "schema_analysis_results", "security_issues");
+                    audit["schema_analysis"] = s;
+                }
+            }
+        }
+        if !jwt_token.is_empty() {
+            if let Ok(j) = self
+                .post_json(
+                    "/api/tools/jwt_analyzer",
+                    json!({ "jwt_token": jwt_token, "target_url": base_url }),
+                )
+                .await
+            {
+                if ok(&j) {
+                    tests.push(json!("jwt_analysis"));
+                    total_vulns += count_at(&j, "jwt_analysis_results", "vulnerabilities");
+                    audit["jwt_analysis"] = j;
+                }
+            }
+        }
+        if !graphql_endpoint.is_empty() {
+            if let Ok(g) = self
+                .post_json(
+                    "/api/tools/graphql_scanner",
+                    json!({ "endpoint": graphql_endpoint }),
+                )
+                .await
+            {
+                if ok(&g) {
+                    tests.push(json!("graphql_scanning"));
+                    total_vulns += count_at(&g, "graphql_scan_results", "vulnerabilities");
+                    audit["graphql_scanning"] = g;
+                }
+            }
+        }
+
+        let n_tests = tests.len();
+        audit["tests_performed"] = Value::Array(tests);
+        audit["total_vulnerabilities"] = json!(total_vulns);
+        audit["recommendations"] = json!([
+            "Implement proper authentication and authorization",
+            "Use HTTPS for all API communications",
+            "Validate and sanitize all input parameters",
+            "Implement rate limiting and request throttling",
+            "Add comprehensive logging and monitoring",
+            "Regular security testing and code reviews",
+            "Keep API documentation updated and secure",
+            "Implement proper error handling"
+        ]);
+        audit["summary"] = json!({
+            "tests_performed": n_tests,
+            "total_vulnerabilities": total_vulns,
+            "audit_coverage": if n_tests >= 3 { "comprehensive" } else { "partial" },
+        });
+        Self::ok_json(json!({ "success": true, "comprehensive_audit": audit }))
     }
 }
 
@@ -291,6 +654,14 @@ impl ServerHandler for ScytheMcp {
                 schema(mcp::json_schema(def.params)),
             ));
         }
+        // Client-side orchestrator (workflow) tools.
+        for (name, desc, params) in WORKFLOW_TOOLS {
+            tools.push(Tool::new(
+                name.to_string(),
+                desc.to_string(),
+                schema(mcp::json_schema(params)),
+            ));
+        }
         Ok(ListToolsResult::with_all_items(tools))
     }
 
@@ -335,6 +706,12 @@ impl ServerHandler for ScytheMcp {
         {
             // Intel (group-3) tool: all Method::Post with a static path, no {pid}.
             self.forward(def.method, def.path, args).await
+        } else if name == "ai_reconnaissance_workflow" {
+            self.recon_workflow(&args).await
+        } else if name == "ai_vulnerability_assessment" {
+            self.vuln_assessment(&args).await
+        } else if name == "comprehensive_api_audit" {
+            self.api_audit(&args).await
         } else {
             CallToolResult::error(vec![ContentBlock::text(format!("Unknown tool: {name}"))])
         };
@@ -359,7 +736,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{alias_to_key, aliases_for, TOOL_ALIASES};
+    use super::*;
     use std::collections::HashSet;
 
     #[test]
@@ -407,5 +784,41 @@ mod tests {
         assert_eq!(arjun, vec!["arjun_parameter_discovery", "arjun_scan"]);
         // A Scythe-only tool with no upstream counterpart keeps its bare name.
         assert_eq!(aliases_for("cewl"), vec!["cewl"]);
+    }
+
+    #[test]
+    fn workflow_decision_helpers() {
+        // Recon: surface -> quick, everything else -> comprehensive.
+        assert_eq!(recon_objective("surface"), "quick");
+        assert_eq!(recon_objective("deep"), "comprehensive");
+        assert_eq!(recon_objective("standard"), "comprehensive");
+        assert_eq!(recon_max_tools("deep"), 8);
+        assert_eq!(recon_max_tools("surface"), 3);
+        assert_eq!(recon_max_tools("standard"), 5);
+        // Vuln assessment objective per focus_areas / target_type.
+        assert_eq!(vuln_objective("all", "unknown"), "comprehensive");
+        assert_eq!(vuln_objective("web", "web_application"), "comprehensive");
+        assert_eq!(vuln_objective("network", "network_host"), "comprehensive");
+        assert_eq!(vuln_objective("web", "network_host"), "quick");
+        assert_eq!(vuln_objective("api", "web_application"), "quick");
+    }
+
+    #[test]
+    fn count_at_reads_upstream_shaped_arrays() {
+        let v = json!({"jwt_analysis_results": {"vulnerabilities": [1, 2, 3]}});
+        assert_eq!(count_at(&v, "jwt_analysis_results", "vulnerabilities"), 3);
+        // Absent or wrong shape -> 0 (Scythe's tool responses differ).
+        assert_eq!(count_at(&v, "missing", "vulnerabilities"), 0);
+        assert_eq!(count_at(&json!({}), "a", "b"), 0);
+    }
+
+    #[test]
+    fn workflow_tools_have_unique_distinct_names() {
+        // The three orchestrators must not collide with registry/catalog/intel names.
+        for (name, _, _) in WORKFLOW_TOOLS {
+            assert!(!scythe::tools::registry().contains_key(*name));
+            assert!(mcp::lookup(name).is_none());
+            assert!(scythe::intel::mcp_tools().iter().all(|d| d.name != *name));
+        }
     }
 }
