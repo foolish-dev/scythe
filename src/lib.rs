@@ -9,4 +9,5 @@ pub mod intel;
 pub mod mcp;
 pub mod registry_schema;
 pub mod server;
+pub mod tool_descriptions;
 pub mod tools;

@@ -652,32 +652,42 @@ impl ServerHandler for ScytheMcp {
                 } else {
                     schema(mcp::json_schema(params))
                 };
-                tools.push(Tool::new(
-                    name.to_string(),
-                    format!("Run the {key} security tool (POST /api/tools/{key})."),
-                    sch,
-                ));
+                let desc = scythe::tool_descriptions::description_for(name)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| {
+                        format!("Run the {key} security tool (POST /api/tools/{key}).")
+                    });
+                tools.push(Tool::new(name.to_string(), desc, sch));
             }
         }
         for def in mcp::catalog() {
+            let desc = scythe::tool_descriptions::description_for(def.name)
+                .map(str::to_string)
+                .unwrap_or_else(|| def.desc.to_string());
             tools.push(Tool::new(
                 def.name.to_string(),
-                def.desc.to_string(),
+                desc,
                 schema(mcp::json_schema(def.params)),
             ));
         }
         for def in scythe::intel::mcp_tools() {
+            let desc = scythe::tool_descriptions::description_for(def.name)
+                .map(str::to_string)
+                .unwrap_or_else(|| def.desc.to_string());
             tools.push(Tool::new(
                 def.name.to_string(),
-                def.desc.to_string(),
+                desc,
                 schema(mcp::json_schema(def.params)),
             ));
         }
         // Client-side orchestrator (workflow) tools.
         for (name, desc, params) in WORKFLOW_TOOLS {
+            let d = scythe::tool_descriptions::description_for(name)
+                .map(str::to_string)
+                .unwrap_or_else(|| desc.to_string());
             tools.push(Tool::new(
                 name.to_string(),
-                desc.to_string(),
+                d,
                 schema(mcp::json_schema(params)),
             ));
         }
@@ -839,5 +849,20 @@ mod tests {
             assert!(mcp::lookup(name).is_none());
             assert!(scythe::intel::mcp_tools().iter().all(|d| d.name != *name));
         }
+    }
+
+    #[test]
+    fn tool_descriptions_sorted_unique_and_resolve() {
+        use scythe::tool_descriptions::{description_for, TOOL_DESCRIPTIONS};
+        // description_for binary-searches, so the table must stay sorted + unique.
+        for w in TOOL_DESCRIPTIONS.windows(2) {
+            assert!(w[0].0 < w[1].0, "not sorted/unique near {}", w[0].0);
+        }
+        // An upstream tool resolves to upstream's verbatim docstring.
+        assert!(description_for("nmap_scan")
+            .unwrap()
+            .starts_with("\nExecute an enhanced Nmap scan"));
+        // A name with no upstream counterpart falls back (None).
+        assert!(description_for("definitely_not_a_tool_zzz").is_none());
     }
 }
