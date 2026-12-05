@@ -15,6 +15,8 @@ pub enum Ty {
     Str,
     Int,
     Bool,
+    Array,
+    Object,
 }
 
 impl Ty {
@@ -23,6 +25,8 @@ impl Ty {
             Ty::Str => "string",
             Ty::Int => "integer",
             Ty::Bool => "boolean",
+            Ty::Array => "array",
+            Ty::Object => "object",
         }
     }
 }
@@ -59,10 +63,17 @@ pub fn json_schema(params: &[Param]) -> Value {
     let mut props = Map::new();
     let mut required = Vec::new();
     for p in params {
-        props.insert(
-            p.name.to_string(),
-            json!({ "type": p.ty.as_json(), "description": p.desc }),
+        let mut prop = Map::new();
+        prop.insert(
+            "type".to_string(),
+            Value::String(p.ty.as_json().to_string()),
         );
+        // Upstream advertises no param descriptions; omit ours when empty so a
+        // bare `{"type": ...}` matches it exactly.
+        if !p.desc.is_empty() {
+            prop.insert("description".to_string(), Value::String(p.desc.to_string()));
+        }
+        props.insert(p.name.to_string(), Value::Object(prop));
         if p.required {
             required.push(Value::String(p.name.to_string()));
         }

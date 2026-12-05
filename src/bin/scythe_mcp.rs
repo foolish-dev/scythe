@@ -266,6 +266,217 @@ const WORKFLOW_TOOLS: &[(&str, &str, &[Param])] = &[
     ),
 ];
 
+/// Upstream MCP tools Scythe deliberately does not implement: the internal
+/// HTTP-intercept engine, the real-Burp REST bridge, and the AI exploit/payload
+/// generators. They are advertised with the upstream name, description and
+/// parameters for full surface parity, but every call returns a clear
+/// out-of-scope error — never a fabricated result. The second field is that
+/// reason. Parameter descriptions are empty because upstream advertises none.
+const STUB_TOOLS: &[(&str, &str, &[Param])] = &[
+    (
+        "generate_exploit_from_cve",
+        "AI exploit generation is out of scope for this port",
+        &[
+            Param {
+                name: "cve_id",
+                ty: Ty::Str,
+                required: true,
+                desc: "",
+            },
+            Param {
+                name: "target_os",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "target_arch",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "exploit_type",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "evasion_level",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+        ],
+    ),
+    (
+        "ai_generate_attack_suite",
+        "AI attack-suite / payload generation is out of scope for this port",
+        &[
+            Param {
+                name: "target_url",
+                ty: Ty::Str,
+                required: true,
+                desc: "",
+            },
+            Param {
+                name: "attack_types",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+        ],
+    ),
+    (
+        "http_intruder",
+        "the internal HTTP-intercept engine is out of scope for this port",
+        &[
+            Param {
+                name: "url",
+                ty: Ty::Str,
+                required: true,
+                desc: "",
+            },
+            Param {
+                name: "method",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "location",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "params",
+                ty: Ty::Array,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "payloads",
+                ty: Ty::Array,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "base_data",
+                ty: Ty::Object,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "max_requests",
+                ty: Ty::Int,
+                required: false,
+                desc: "",
+            },
+        ],
+    ),
+    (
+        "http_repeater",
+        "the internal HTTP-intercept engine is out of scope for this port",
+        &[Param {
+            name: "request_spec",
+            ty: Ty::Object,
+            required: true,
+            desc: "",
+        }],
+    ),
+    (
+        "http_set_rules",
+        "the internal HTTP-intercept engine is out of scope for this port",
+        &[Param {
+            name: "rules",
+            ty: Ty::Array,
+            required: true,
+            desc: "",
+        }],
+    ),
+    (
+        "http_set_scope",
+        "the internal HTTP-intercept engine is out of scope for this port",
+        &[
+            Param {
+                name: "host",
+                ty: Ty::Str,
+                required: true,
+                desc: "",
+            },
+            Param {
+                name: "include_subdomains",
+                ty: Ty::Bool,
+                required: false,
+                desc: "",
+            },
+        ],
+    ),
+    (
+        "burpsuite_scan",
+        "the Burp Suite REST integration is out of scope for this port",
+        &[
+            Param {
+                name: "project_file",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "config_file",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "target",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "headless",
+                ty: Ty::Bool,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "scan_type",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "scan_config",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "output_file",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+            Param {
+                name: "additional_args",
+                ty: Ty::Str,
+                required: false,
+                desc: "",
+            },
+        ],
+    ),
+];
+
+/// The out-of-scope reason for a stub tool, if `name` is one.
+fn stub_reason(name: &str) -> Option<&'static str> {
+    STUB_TOOLS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map(|(_, r, _)| *r)
+}
+
 /// Seconds since the Unix epoch, for workflow timestamps.
 fn epoch_secs() -> f64 {
     SystemTime::now()
@@ -691,6 +902,18 @@ impl ServerHandler for ScytheMcp {
                 schema(mcp::json_schema(params)),
             ));
         }
+        // Out-of-scope upstream tools, advertised for surface parity; calling
+        // one returns a clear error (see call_tool).
+        for (name, _reason, params) in STUB_TOOLS {
+            let desc = scythe::tool_descriptions::description_for(name)
+                .map(str::to_string)
+                .unwrap_or_default();
+            tools.push(Tool::new(
+                name.to_string(),
+                desc,
+                schema(mcp::json_schema(params)),
+            ));
+        }
         Ok(ListToolsResult::with_all_items(tools))
     }
 
@@ -741,6 +964,10 @@ impl ServerHandler for ScytheMcp {
             self.vuln_assessment(&args).await
         } else if name == "comprehensive_api_audit" {
             self.api_audit(&args).await
+        } else if let Some(reason) = stub_reason(&name) {
+            CallToolResult::error(vec![ContentBlock::text(format!(
+                "The `{name}` tool is advertised for parity but not implemented in Scythe: {reason}."
+            ))])
         } else {
             CallToolResult::error(vec![ContentBlock::text(format!("Unknown tool: {name}"))])
         };
@@ -864,5 +1091,25 @@ mod tests {
             .starts_with("\nExecute an enhanced Nmap scan"));
         // A name with no upstream counterpart falls back (None).
         assert!(description_for("definitely_not_a_tool_zzz").is_none());
+    }
+
+    #[test]
+    fn stub_tools_advertise_upstream_but_error() {
+        use scythe::tool_descriptions::description_for;
+        assert_eq!(STUB_TOOLS.len(), 7);
+        for (name, reason, _params) in STUB_TOOLS {
+            // Advertised with upstream's description and a known out-of-scope reason.
+            assert!(
+                description_for(name).is_some(),
+                "{name} has no upstream desc"
+            );
+            assert!(!reason.is_empty());
+            assert_eq!(stub_reason(name), Some(*reason));
+            // Must not collide with any functional tool (registry / catalog / intel / alias).
+            assert!(!scythe::tools::registry().contains_key(*name));
+            assert!(mcp::lookup(name).is_none());
+            assert!(alias_to_key(name).is_none());
+            assert!(scythe::intel::mcp_tools().iter().all(|d| d.name != *name));
+        }
     }
 }
