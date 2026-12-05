@@ -602,6 +602,68 @@ async fn comprehensive_assessment(State(_): State<Shared>, Json(body): Json<Valu
     .into_response()
 }
 
+async fn authentication_bypass_testing(
+    State(_): State<Shared>,
+    Json(body): Json<Value>,
+) -> Response {
+    let p = Params::from_value(body);
+    if !p.0.contains_key("target_url") {
+        return bad("Target URL is required");
+    }
+    let target_url = p.get("target_url", "");
+    let auth_type = p.get("auth_type", "form");
+    workflow_response(create_auth_bypass_workflow(&target_url, &auth_type))
+}
+
+/// Authentication-bypass testing workflow: a methodology checklist of known
+/// bypass techniques for the given auth type. A faithful port of upstream
+/// `bugbounty_authentication_bypass_testing` — reference technique names and
+/// descriptions (standard pentest methodology), not executable exploits; the
+/// workflow stays `manual_testing_required`. Unknown auth types yield an empty
+/// technique list (upstream's dict `.get(auth_type, [])`).
+fn create_auth_bypass_workflow(target_url: &str, auth_type: &str) -> Value {
+    let bypass_techniques = match auth_type {
+        "form" => json!([
+            {"technique": "SQL Injection", "payloads": ["admin'--", "' OR '1'='1'--"]},
+            {"technique": "Default Credentials", "payloads": ["admin:admin", "admin:password"]},
+            {"technique": "Password Reset", "description": "Test password reset token reuse and manipulation"},
+            {"technique": "Session Fixation", "description": "Test session ID prediction and fixation"}
+        ]),
+        "jwt" => json!([
+            {"technique": "Algorithm Confusion", "description": "Change RS256 to HS256"},
+            {"technique": "None Algorithm", "description": "Set algorithm to 'none'"},
+            {"technique": "Key Confusion", "description": "Use public key as HMAC secret"},
+            {"technique": "Token Manipulation", "description": "Modify claims and resign token"}
+        ]),
+        "oauth" => json!([
+            {"technique": "Redirect URI Manipulation", "description": "Test open redirect in redirect_uri"},
+            {"technique": "State Parameter", "description": "Test CSRF via missing/weak state parameter"},
+            {"technique": "Code Reuse", "description": "Test authorization code reuse"},
+            {"technique": "Client Secret", "description": "Test for exposed client secrets"}
+        ]),
+        "saml" => json!([
+            {"technique": "XML Signature Wrapping", "description": "Manipulate SAML assertions"},
+            {"technique": "XML External Entity", "description": "Test XXE in SAML requests"},
+            {"technique": "Replay Attacks", "description": "Test assertion replay"},
+            {"technique": "Signature Bypass", "description": "Test signature validation bypass"}
+        ]),
+        _ => json!([]),
+    };
+    json!({
+        "target": target_url,
+        "auth_type": auth_type,
+        "bypass_techniques": bypass_techniques,
+        "testing_phases": [
+            {"phase": "reconnaissance", "description": "Identify authentication mechanisms"},
+            {"phase": "baseline_testing", "description": "Test normal authentication flow"},
+            {"phase": "bypass_testing", "description": "Apply bypass techniques"},
+            {"phase": "privilege_escalation", "description": "Test for privilege escalation"}
+        ],
+        "estimated_time": 240,
+        "manual_testing_required": true,
+    })
+}
+
 pub fn router() -> Router<Shared> {
     Router::new()
         .route(
@@ -624,6 +686,10 @@ pub fn router() -> Router<Shared> {
         .route(
             "/api/bugbounty/comprehensive-assessment",
             post(comprehensive_assessment),
+        )
+        .route(
+            "/api/bugbounty/authentication-bypass-testing",
+            post(authentication_bypass_testing),
         )
 }
 
@@ -739,6 +805,21 @@ static COMPREHENSIVE_PARAMS: &[Param] = &[
     },
 ];
 
+static AUTH_BYPASS_PARAMS: &[Param] = &[
+    Param {
+        name: "target_url",
+        ty: Ty::Str,
+        required: true,
+        desc: "Target URL with authentication.",
+    },
+    Param {
+        name: "auth_type",
+        ty: Ty::Str,
+        required: false,
+        desc: "Type of authentication (form, jwt, oauth, saml).",
+    },
+];
+
 pub static MCP_TOOLS: &[ToolDef] = &[
     ToolDef {
         name: "bugbounty_reconnaissance_workflow",
@@ -781,6 +862,14 @@ pub static MCP_TOOLS: &[ToolDef] = &[
         method: Method::Post,
         path: "/api/bugbounty/comprehensive-assessment",
         params: COMPREHENSIVE_PARAMS,
+    },
+    ToolDef {
+        name: "bugbounty_authentication_bypass_testing",
+        desc:
+            "Create an authentication bypass testing workflow (form, jwt, oauth, saml techniques).",
+        method: Method::Post,
+        path: "/api/bugbounty/authentication-bypass-testing",
+        params: AUTH_BYPASS_PARAMS,
     },
 ];
 
@@ -853,6 +942,23 @@ mod tests {
         // An array passes through unchanged.
         let p2 = Params::from_value(json!({"scope": ["a.com", "b.com"]}));
         assert_eq!(list_param(&p2, "scope"), vec!["a.com", "b.com"]);
+    }
+
+    #[test]
+    fn auth_bypass_selects_techniques_by_type() {
+        let wf = create_auth_bypass_workflow("https://ex.com/login", "jwt");
+        assert_eq!(wf["auth_type"], "jwt");
+        assert_eq!(wf["target"], "https://ex.com/login");
+        assert_eq!(wf["estimated_time"], 240);
+        assert_eq!(wf["manual_testing_required"], true);
+        let techs = wf["bypass_techniques"].as_array().unwrap();
+        assert_eq!(techs.len(), 4);
+        assert_eq!(techs[0]["technique"], "Algorithm Confusion");
+        assert_eq!(wf["testing_phases"].as_array().unwrap().len(), 4);
+        // Unknown auth type -> empty technique list (upstream dict .get default).
+        let wf2 = create_auth_bypass_workflow("x", "biometric");
+        assert_eq!(wf2["bypass_techniques"].as_array().unwrap().len(), 0);
+        assert!(!wf.to_string().to_lowercase().contains("hexstrike"));
     }
 
     #[tokio::test]
