@@ -1186,17 +1186,17 @@ async fn cve_monitor(State(_): State<Shared>, Json(body): Json<Value>) -> Respon
     .into_response()
 }
 
-async fn threat_feeds(State(_): State<Shared>, Json(body): Json<Value>) -> Response {
-    let p = Params::from_value(body);
-    let indicators = comma_or_array(&p, "indicators");
-    let timeframe = p.get("timeframe", "30d");
-    let sources = p.get("sources", "all");
-
-    if indicators.is_empty() {
-        return bad("Indicators parameter is required");
-    }
-    let client = http_client();
-
+/// Correlate IOCs with threat intelligence, returning the `threat_intelligence`
+/// object (indicators, correlations, threat_score, recommendations). Shared by
+/// the threat-feeds endpoint and the threat-hunting playbook's optional
+/// correlation step, mirroring upstream where `threat_hunting_assistant` calls
+/// `correlate_threat_intelligence`.
+async fn correlate_threat_intel(
+    client: &reqwest::Client,
+    indicators: &[String],
+    timeframe: &str,
+    sources: &str,
+) -> Value {
     let mut correlations: Vec<Value> = Vec::new();
     let mut threat_score = 0.0f64;
 
@@ -1205,9 +1205,9 @@ async fn threat_feeds(State(_): State<Shared>, Json(body): Json<Value>) -> Respo
         matches!(s.len(), 32 | 40 | 64) && s.to_lowercase().chars().all(|c| c.is_ascii_hexdigit())
     };
 
-    for ind in &indicators {
+    for ind in indicators {
         if ind.starts_with("CVE-") {
-            let analysis = analyze_cve_exploitability(&client, ind).await;
+            let analysis = analyze_cve_exploitability(client, ind).await;
             if analysis.get("success").and_then(|v| v.as_bool()) == Some(true) {
                 let level = analysis
                     .get("exploitability_level")
@@ -1226,7 +1226,7 @@ async fn threat_feeds(State(_): State<Shared>, Json(body): Json<Value>) -> Respo
                 }));
                 threat_score += score.min(100.0);
             }
-            let exploits = search_existing_exploits(&client, ind).await;
+            let exploits = search_existing_exploits(client, ind).await;
             if exploits.get("success").and_then(|v| v.as_bool()) == Some(true)
                 && exploits
                     .get("exploits_found")
@@ -1286,17 +1286,144 @@ async fn threat_feeds(State(_): State<Shared>, Json(body): Json<Value>) -> Respo
         ]
     };
 
+    json!({
+        "indicators_analyzed": indicators,
+        "timeframe": timeframe,
+        "sources": sources,
+        "correlations": correlations,
+        "threat_score": threat_score,
+        "recommendations": recommendations
+    })
+}
+
+async fn threat_feeds(State(_): State<Shared>, Json(body): Json<Value>) -> Response {
+    let p = Params::from_value(body);
+    let indicators = comma_or_array(&p, "indicators");
+    let timeframe = p.get("timeframe", "30d");
+    let sources = p.get("sources", "all");
+    if indicators.is_empty() {
+        return bad("Indicators parameter is required");
+    }
+    let client = http_client();
+    let intel = correlate_threat_intel(&client, &indicators, &timeframe, &sources).await;
     Json(json!({
         "success": true,
-        "threat_intelligence": {
-            "indicators_analyzed": indicators,
-            "timeframe": timeframe,
-            "sources": sources,
-            "correlations": correlations,
-            "threat_score": threat_score,
-            "recommendations": recommendations
-        },
+        "threat_intelligence": intel,
         "timestamp": now_ts()
+    }))
+    .into_response()
+}
+
+/// Build a threat-hunting playbook (detection queries, threat scenarios,
+/// investigation steps, mitigations) — pure, defensive blue-team methodology.
+/// Faithful port of upstream `threat_hunting_assistant`'s playbook assembly;
+/// `mitigation_strategies` is left empty exactly as upstream leaves it.
+fn build_hunting_playbook(
+    target_environment: &str,
+    hunt_focus: &str,
+    indicators: &[String],
+) -> Value {
+    let env = target_environment.to_lowercase();
+    let detection_queries: Vec<&str> = if env.contains("windows") {
+        vec![
+            "Get-WinEvent | Where-Object {$_.Id -eq 4688 -and $_.Message -like '*suspicious*'}",
+            "Get-Process | Where-Object {$_.ProcessName -notin @('explorer.exe', 'svchost.exe')}",
+            "Get-ItemProperty HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+            "Get-NetTCPConnection | Where-Object {$_.State -eq 'Established' -and $_.RemoteAddress -notlike '10.*'}",
+        ]
+    } else if env.contains("cloud") {
+        vec![
+            "CloudTrail logs for unusual API calls",
+            "Failed authentication attempts from unknown IPs",
+            "Privilege escalation events",
+            "Data exfiltration indicators",
+        ]
+    } else {
+        Vec::new()
+    };
+
+    let threat_scenarios: Vec<&str> = match hunt_focus {
+        "apt" => vec![
+            "Spear phishing with weaponized documents",
+            "Living-off-the-land techniques",
+            "Lateral movement via stolen credentials",
+            "Data staging and exfiltration",
+        ],
+        "ransomware" => vec![
+            "Initial access via RDP/VPN",
+            "Privilege escalation and persistence",
+            "Shadow copy deletion",
+            "Encryption and ransom note deployment",
+        ],
+        "insider_threat" => vec![
+            "Unusual data access patterns",
+            "After-hours activity",
+            "Large data downloads",
+            "Access to sensitive systems",
+        ],
+        // "general" and "supply_chain" have no bespoke list upstream (the dict
+        // `.get(hunt_focus, default)`), so they fall through to the default.
+        _ => vec![
+            "Unauthorized access attempts",
+            "Suspicious process execution",
+            "Network anomalies",
+            "Data access violations",
+        ],
+    };
+
+    json!({
+        "target_environment": target_environment,
+        "hunt_focus": hunt_focus,
+        "indicators_analyzed": indicators,
+        "detection_queries": detection_queries,
+        "investigation_steps": [
+            "1. Validate initial indicators and expand IOC list",
+            "2. Run detection queries and analyze results",
+            "3. Correlate events across multiple data sources",
+            "4. Identify affected systems and user accounts",
+            "5. Assess scope and impact of potential compromise",
+            "6. Implement containment measures if threat confirmed",
+            "7. Document findings and update detection rules"
+        ],
+        "threat_scenarios": threat_scenarios,
+        "mitigation_strategies": []
+    })
+}
+
+async fn threat_hunting(State(_): State<Shared>, Json(body): Json<Value>) -> Response {
+    let p = Params::from_value(body);
+    let target_environment = p.get("target_environment", "");
+    if target_environment.is_empty() {
+        return bad("Target environment parameter is required");
+    }
+    const VALID_FOCUS: [&str; 5] = [
+        "general",
+        "apt",
+        "ransomware",
+        "insider_threat",
+        "supply_chain",
+    ];
+    let mut hunt_focus = p.get("hunt_focus", "general");
+    if !VALID_FOCUS.contains(&hunt_focus.as_str()) {
+        hunt_focus = "general".to_string();
+    }
+    let indicators = comma_or_array(&p, "threat_indicators");
+
+    let mut playbook = build_hunting_playbook(&target_environment, &hunt_focus, &indicators);
+
+    // When IOCs are supplied, correlate them with threat intelligence and
+    // attach the result, mirroring upstream's optional correlation step.
+    if !indicators.is_empty() {
+        let client = http_client();
+        let intel = correlate_threat_intel(&client, &indicators, "30d", "all").await;
+        if let Value::Object(ref mut m) = playbook {
+            m.insert("threat_correlation".into(), intel);
+        }
+    }
+
+    Json(json!({
+        "success": true,
+        "hunting_playbook": playbook
     }))
     .into_response()
 }
@@ -1397,6 +1524,7 @@ pub fn router() -> Router<Shared> {
         .route("/api/vuln-intel/attack-chains", post(attack_chains))
         .route("/api/vuln-intel/zero-day-research", post(zero_day))
         .route("/api/vuln-intel/dashboard", post(dashboard))
+        .route("/api/vuln-intel/threat-hunting", post(threat_hunting))
 }
 
 // ─── MCP tool definitions ───────────────────────────────────────────────────
@@ -1487,6 +1615,27 @@ static ZERO_DAY_PARAMS: &[Param] = &[
 
 static DASHBOARD_PARAMS: &[Param] = &[];
 
+static THREAT_HUNTING_PARAMS: &[Param] = &[
+    Param {
+        name: "target_environment",
+        ty: Ty::Str,
+        required: true,
+        desc: "Environment to hunt in (e.g. Windows Domain, Cloud Infrastructure).",
+    },
+    Param {
+        name: "threat_indicators",
+        ty: Ty::Str,
+        required: false,
+        desc: "Comma-separated IOCs to correlate (CVE ids, IPs, hashes).",
+    },
+    Param {
+        name: "hunt_focus",
+        ty: Ty::Str,
+        required: false,
+        desc: "general | apt | ransomware | insider_threat | supply_chain.",
+    },
+];
+
 pub static MCP_TOOLS: &[ToolDef] = &[
     ToolDef {
         name: "monitor_cve_feeds",
@@ -1523,6 +1672,13 @@ pub static MCP_TOOLS: &[ToolDef] = &[
         path: "/api/vuln-intel/dashboard",
         params: DASHBOARD_PARAMS,
     },
+    ToolDef {
+        name: "threat_hunting_assistant",
+        desc: "Generate a threat-hunting playbook (detection queries, scenarios, investigation steps) with optional IOC correlation.",
+        method: Method::Post,
+        path: "/api/vuln-intel/threat-hunting",
+        params: THREAT_HUNTING_PARAMS,
+    },
 ];
 
 #[cfg(test)]
@@ -1551,6 +1707,34 @@ mod tests {
         let (score, sev) = score_and_severity(&metrics);
         assert_eq!(score, 7.5);
         assert_eq!(sev, "HIGH");
+    }
+
+    #[test]
+    fn hunting_playbook_windows_apt() {
+        let pb = build_hunting_playbook("Windows Domain", "apt", &["CVE-2024-1234".to_string()]);
+        assert_eq!(pb["hunt_focus"], "apt");
+        let dq = pb["detection_queries"].as_array().unwrap();
+        assert_eq!(dq.len(), 4);
+        assert!(dq[0].as_str().unwrap().contains("Get-WinEvent"));
+        assert_eq!(
+            pb["threat_scenarios"][0],
+            "Spear phishing with weaponized documents"
+        );
+        assert_eq!(pb["investigation_steps"].as_array().unwrap().len(), 7);
+        assert_eq!(pb["mitigation_strategies"].as_array().unwrap().len(), 0);
+        assert_eq!(pb["indicators_analyzed"][0], "CVE-2024-1234");
+    }
+
+    #[test]
+    fn hunting_playbook_unknown_env_and_focus_fall_back() {
+        // Neither windows nor cloud -> no detection queries; general/supply_chain
+        // and any unknown focus -> the default scenario list.
+        let pb = build_hunting_playbook("Linux Servers", "general", &[]);
+        assert_eq!(pb["detection_queries"].as_array().unwrap().len(), 0);
+        assert_eq!(pb["threat_scenarios"][0], "Unauthorized access attempts");
+        let pb2 = build_hunting_playbook("Cloud Infrastructure", "supply_chain", &[]);
+        assert_eq!(pb2["detection_queries"].as_array().unwrap().len(), 4);
+        assert_eq!(pb2["threat_scenarios"][0], "Unauthorized access attempts");
     }
 
     #[test]
