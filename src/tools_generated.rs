@@ -914,36 +914,37 @@ fn t_jaeles(p: &Params) -> Result<String, String> {
 
 #[allow(unused_variables, unused_mut, unused_assignments, clippy::all)]
 fn t_httpx(p: &Params) -> Result<String, String> {
-    let targets = p.get("targets", "");
-    let target_file = p.get("target_file", "");
-    let ports = p.get("ports", "");
-    let methods = p.get("methods", "GET");
+    let target = p.get("target", "");
+    let probe = p.flag("probe", true);
+    let tech_detect = p.flag("tech_detect", false);
+    let status_code = p.flag("status_code", false);
     let content_length = p.flag("content_length", false);
-    let output_file = p.get("output_file", "");
+    let title = p.flag("title", false);
+    let web_server = p.flag("web_server", false);
+    let threads = p.get("threads", "50");
     let additional_args = p.get("additional_args", "");
     let mut command = String::new();
-    if targets.is_empty() && target_file.is_empty() {
-        return Err("targets or target_file parameter is required".into());
+    if !p.truthy("target") {
+        return Err("target parameter is required".into());
     }
-    command = if !target_file.is_empty() {
-        format!("httpx -l {}", target_file)
-    } else {
-        format!("echo '{}' | httpx", targets)
-    };
-    if !ports.is_empty() {
-        command.push_str(&format!(" -ports {}", ports));
+    command = format!("httpx -l {} -t {}", target, threads);
+    if p.truthy("probe") {
+        command.push_str(" -probe");
     }
-    if !methods.is_empty() {
-        command.push_str(&format!(" -x {}", methods));
+    if p.truthy("tech_detect") {
+        command.push_str(" -tech-detect");
     }
     if p.truthy("status_code") {
         command.push_str(" -sc");
     }
-    if content_length {
+    if p.truthy("content_length") {
         command.push_str(" -cl");
     }
-    if !output_file.is_empty() {
-        command.push_str(&format!(" -o {}", output_file));
+    if p.truthy("title") {
+        command.push_str(" -title");
+    }
+    if p.truthy("web_server") {
+        command.push_str(" -server");
     }
     if p.truthy("additional_args") {
         command.push_str(&format!(" {}", additional_args));
