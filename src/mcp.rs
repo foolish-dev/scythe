@@ -228,6 +228,15 @@ pub fn catalog() -> &'static [ToolDef] {
             path: "/api/processes/dashboard",
             params: &[],
         },
+        // Upstream exposes the dashboard under a second name; mirror it so the
+        // surface matches. Same endpoint as get_process_dashboard.
+        ToolDef {
+            name: "get_live_dashboard",
+            desc: "Get the live process/system dashboard (alias of get_process_dashboard).",
+            method: Get,
+            path: "/api/processes/dashboard",
+            params: &[],
+        },
         // ─── Cache / telemetry / health ──────────────────────────────────────
         ToolDef {
             name: "get_cache_stats",
@@ -250,12 +259,43 @@ pub fn catalog() -> &'static [ToolDef] {
             path: "/api/telemetry",
             params: &[],
         },
+        // Upstream name for the same telemetry endpoint.
+        ToolDef {
+            name: "display_system_metrics",
+            desc: "Display server telemetry / system metrics (alias of get_telemetry).",
+            method: Get,
+            path: "/api/telemetry",
+            params: &[],
+        },
         ToolDef {
             name: "server_health",
             desc: "Check Scythe server health and tool count.",
             method: Get,
             path: "/health",
             params: &[],
+        },
+        // ─── Command ─────────────────────────────────────────────────────────
+        // Upstream's execute_command; Scythe also accepts this as run_command
+        // (handled directly in the bridge). Both POST to /api/command.
+        ToolDef {
+            name: "execute_command",
+            desc: "Run an arbitrary shell command on the Scythe host (POST /api/command).",
+            method: Post,
+            path: "/api/command",
+            params: &[
+                Param {
+                    name: "command",
+                    ty: Ty::Str,
+                    required: true,
+                    desc: "Shell command to run.",
+                },
+                Param {
+                    name: "use_cache",
+                    ty: Ty::Bool,
+                    required: false,
+                    desc: "Serve from / store in the command cache (default true).",
+                },
+            ],
         },
     ]
 }
