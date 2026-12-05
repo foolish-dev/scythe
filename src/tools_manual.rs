@@ -263,9 +263,6 @@ fn t_cloudmapper(p: &Params) -> Result<String, String> {
     let action = p.get("action", "collect");
     let account = p.get("account", "");
     let config = p.get("config", "config.json");
-    if account.is_empty() && action != "webserver" {
-        return Err("Account parameter is required for most actions".into());
-    }
     let mut command = format!("cloudmapper {action}");
     if !account.is_empty() {
         command.push_str(&format!(" --account {account}"));
@@ -702,9 +699,6 @@ fn t_libc_database(p: &Params) -> Result<String, String> {
     let action = p.get("action", "find");
     let symbols = p.get("symbols", "");
     let libc_id = p.get("libc_id", "");
-    if action == "find" && symbols.is_empty() {
-        return Err("Symbols parameter is required for find action".into());
-    }
     if (action == "dump" || action == "download") && libc_id.is_empty() {
         return Err("libc_id parameter is required for dump/download actions".into());
     }
@@ -908,9 +902,6 @@ fn t_radare2(p: &Params) -> Result<String, String> {
 fn t_responder(p: &Params) -> Result<String, String> {
     let interface = p.get("interface", "eth0");
     let duration = p.get("duration", "300");
-    if interface.is_empty() {
-        return Err("Interface parameter is required".into());
-    }
     let mut command = format!("timeout {duration} responder -I {interface}");
     if p.flag("analyze", false) {
         command.push_str(" -A");
@@ -1005,11 +996,14 @@ fn t_scout_suite(p: &Params) -> Result<String, String> {
 }
 
 fn t_steghide(p: &Params) -> Result<String, String> {
-    let action = p.get("action", "extract");
+    let action = p.get("action", "");
     let cover_file = p.get("cover_file", "");
     let embed_file = p.get("embed_file", "");
     let passphrase = p.get("passphrase", "");
     let output_file = p.get("output_file", "");
+    if action.is_empty() {
+        return Err("Action parameter is required".into());
+    }
     if cover_file.is_empty() {
         return Err("Cover file parameter is required".into());
     }
@@ -1065,9 +1059,6 @@ fn t_trivy(p: &Params) -> Result<String, String> {
     let output_format = p.get("output_format", "json");
     let severity = p.get("severity", "");
     let output_file = p.get("output_file", "");
-    if target.is_empty() {
-        return Err("Target parameter is required".into());
-    }
     let mut command = format!("trivy {scan_type} {target}");
     if !output_format.is_empty() {
         command.push_str(&format!(" --format {output_format}"));

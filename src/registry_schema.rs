@@ -210,13 +210,13 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "timeout",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "Timeout in seconds.",
             },
             Param {
                 name: "retry",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "The retry parameter.",
             },
@@ -686,7 +686,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             Param {
                 name: "account",
                 ty: Ty::Str,
-                required: true,
+                required: false,
                 desc: "The account parameter.",
             },
             Param {
@@ -796,7 +796,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "threads",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "Number of threads.",
             },
@@ -1081,7 +1081,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "duration",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "The duration parameter.",
             },
@@ -1110,7 +1110,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "threads",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "Number of threads.",
             },
@@ -1418,7 +1418,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "depth",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "Crawl/recursion depth.",
             },
@@ -1576,19 +1576,19 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "headers",
-                ty: Ty::Str,
+                ty: Ty::Object,
                 required: false,
                 desc: "Extra HTTP headers.",
             },
             Param {
                 name: "cookies",
-                ty: Ty::Str,
+                ty: Ty::Object,
                 required: false,
                 desc: "The cookies parameter.",
             },
             Param {
                 name: "data",
-                ty: Ty::Str,
+                ty: Ty::Object,
                 required: false,
                 desc: "Request body / POST data.",
             },
@@ -1641,7 +1641,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "threads",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "Number of threads.",
             },
@@ -1723,13 +1723,13 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "threads",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "Number of threads.",
             },
             Param {
                 name: "timeout",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "Timeout in seconds.",
             },
@@ -1798,7 +1798,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "depth",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "Crawl/recursion depth.",
             },
@@ -1916,13 +1916,13 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             Param {
                 name: "action",
                 ty: Ty::Str,
-                required: true,
+                required: false,
                 desc: "Action to perform.",
             },
             Param {
                 name: "symbols",
                 ty: Ty::Str,
-                required: true,
+                required: false,
                 desc: "The symbols parameter.",
             },
             Param {
@@ -1956,7 +1956,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "rate",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "Request/packet rate.",
             },
@@ -2050,7 +2050,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "options",
-                ty: Ty::Str,
+                ty: Ty::Object,
                 required: false,
                 desc: "The options parameter.",
             },
@@ -2149,7 +2149,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "timeout",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "Timeout in seconds.",
             },
@@ -2400,7 +2400,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "level",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "The level parameter.",
             },
@@ -2657,12 +2657,12 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             Param {
                 name: "interface",
                 ty: Ty::Str,
-                required: true,
+                required: false,
                 desc: "Network interface.",
             },
             Param {
                 name: "duration",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "The duration parameter.",
             },
@@ -2820,25 +2820,25 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "ulimit",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "The ulimit parameter.",
             },
             Param {
                 name: "batch_size",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "The batch size parameter.",
             },
             Param {
                 name: "timeout",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "Timeout in seconds.",
             },
             Param {
                 name: "scripts",
-                ty: Ty::Str,
+                ty: Ty::Bool,
                 required: false,
                 desc: "The scripts parameter.",
             },
@@ -2978,7 +2978,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             Param {
                 name: "action",
                 ty: Ty::Str,
-                required: false,
+                required: true,
                 desc: "Action to perform.",
             },
             Param {
@@ -3024,7 +3024,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             },
             Param {
                 name: "min_len",
-                ty: Ty::Str,
+                ty: Ty::Int,
                 required: false,
                 desc: "The min len parameter.",
             },
@@ -3164,7 +3164,7 @@ pub static REGISTRY_PARAMS: &[(&str, &[Param])] = &[
             Param {
                 name: "target",
                 ty: Ty::Str,
-                required: true,
+                required: false,
                 desc: "Target host, IP or URL.",
             },
             Param {

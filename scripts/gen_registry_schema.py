@@ -143,6 +143,35 @@ def tokens_in(body):
         order.append("additional_args")
     return [(k, seen[k]) for k in order]
 
+# Per-(tool, param) type overrides where the access idiom can't tell the JSON
+# type apart (a numeric/boolean/object value is still read via params.get as a
+# string). These match what upstream HexStrike's MCP advertises.
+TYPE_OVERRIDE = {
+    ("falco", "duration"): "Int",
+    ("metasploit", "options"): "Object",
+    ("rustscan", "timeout"): "Int",
+    ("rustscan", "batch_size"): "Int",
+    ("rustscan", "ulimit"): "Int",
+    ("rustscan", "scripts"): "Bool",
+    ("masscan", "rate"): "Int",
+    ("nbtscan", "timeout"): "Int",
+    ("arp-scan", "timeout"): "Int",
+    ("arp-scan", "retry"): "Int",
+    ("responder", "duration"): "Int",
+    ("strings", "min_len"): "Int",
+    ("one-gadget", "level"): "Int",
+    ("feroxbuster", "threads"): "Int",
+    ("dirsearch", "threads"): "Int",
+    ("katana", "depth"): "Int",
+    ("jaeles", "threads"): "Int",
+    ("jaeles", "timeout"): "Int",
+    ("httpx", "threads"): "Int",
+    ("hakrawler", "depth"): "Int",
+    ("http-framework", "cookies"): "Object",
+    ("http-framework", "headers"): "Object",
+    ("http-framework", "data"): "Object",
+}
+
 rows = []
 for name in sorted(name_to_fn):
     fn = name_to_fn[name]
@@ -152,7 +181,8 @@ for name in sorted(name_to_fn):
         continue
     params = tokens_in(body)
     required = required_keys(body, [k for (k, _) in params])
-    rows.append((name, [(k, ty, k in required) for (k, ty) in params]))
+    rows.append((name, [(k, TYPE_OVERRIDE.get((name, k), ty), k in required)
+                        for (k, ty) in params]))
 
 # emit Rust
 out = []

@@ -17,6 +17,7 @@ pub enum Ty {
     Bool,
     Array,
     Object,
+    Number,
 }
 
 impl Ty {
@@ -27,6 +28,7 @@ impl Ty {
             Ty::Bool => "boolean",
             Ty::Array => "array",
             Ty::Object => "object",
+            Ty::Number => "number",
         }
     }
 }

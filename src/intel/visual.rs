@@ -421,7 +421,7 @@ static SCAN_SUMMARY_PARAMS: &[Param] = &[
     },
     Param {
         name: "execution_time",
-        ty: Ty::Int,
+        ty: Ty::Number,
         required: false,
         desc: "Total execution time in seconds.",
     },
