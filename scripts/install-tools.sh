@@ -55,7 +55,7 @@ PACKAGES=(
     fierce masscan naabu nbtscan netexec nmap rustscan subfinder theharvester whois
     # web
     arjun cewl dalfox dirb dirsearch dotdotpwn feroxbuster ffuf gau gobuster
-    hakrawler httpx jaeles katana nikto nuclei paramspider qsreplace sqlmap sslscan
+    hakrawler httpx jaeles katana-pd nikto nuclei paramspider qsreplace sqlmap sslscan
     testssl.sh uro wafw00f waybackurls wfuzz whatweb wpscan x8 xsser zaproxy
     # passwords / smb
     hashcat hashid hashpump hydra john medusa responder smbmap smbclient
